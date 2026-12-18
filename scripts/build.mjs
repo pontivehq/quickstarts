@@ -45,6 +45,9 @@ export function loadGuide(id) {
   if (manifest.callsApi) {
     if (manifest.job !== "sign-in") fail("only a sign-in guide calls an API");
     if (!manifest.check.callsApi) fail("callsApi with no check settings for it");
+    // A server's page that calls the API, or the SPA's path its dev server passes on to it.
+    const want = manifest.app?.type === "spa" ? "proxy" : "page";
+    if (!String(manifest.check.callsApi[want] ?? "").startsWith("/")) fail(`check.callsApi.${want} is not a path`);
   }
 
   // A step's file is in files/, or calls-api/ for callsApi's steps.

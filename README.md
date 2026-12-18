@@ -50,7 +50,7 @@ A guide is a folder in `guides/`, listed in `guides/order.json`:
 
 - `guide.json`: the framework, the app or API it needs, the scaffold command, what to install, the env file, the steps in order, and how to run it. Its `check` block is the guide check's and isn't published.
 - `files/`: the files the steps create or replace, at their paths in the project.
-- `calls-api/`: for a sign-in guide with a `callsApi` part, the files its steps create or replace. Each of its steps takes the place of the guide's step for the same file, or comes after the guide's steps.
+- `calls-api/`: for a sign-in guide with a `callsApi` part, the files its steps create or replace. Each of its steps takes the place of the guide's step for the same file, or comes after the guide's steps. Its check reads `check.callsApi`: a server app's `page`, which calls the API once signed in, or a single-page app's `proxy`, the path its dev server passes on to the API (the React guide calls `/api` on its own origin, so the API needs no CORS).
 
 An `edit` step changes a file the scaffold wrote: each `find` must occur in it exactly once. When a framework's scaffold changes, the check fails on the `find` it no longer has, and the guide is updated to follow.
 

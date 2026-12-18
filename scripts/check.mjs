@@ -245,7 +245,7 @@ async function signInGuide(base, check, issuer, callsApi) {
   expect(again.text.includes(check.signedOut), `signed out again, / should say "${check.signedOut}": ${again.text.slice(0, 300)}`);
 }
 
-async function spaGuide(base, check, issuer, project) {
+async function spaGuide(base, check, issuer, project, callsApi) {
   const page = await http("GET", `${base}/`, { headers: NAVIGATE });
   expect(page.status === 200, `/ should answer: ${page.status}`);
   // The dev and preview servers' proxy reaches the issuer.
@@ -256,6 +256,18 @@ async function spaGuide(base, check, issuer, project) {
   const bundle = readdirSync(assets).filter((f) => f.endsWith(".js")).map((f) => readFileSync(join(assets, f), "utf8")).join("\n");
   expect(bundle.includes(CLIENT_ID), "the bundle should carry the client id");
   expect(!bundle.includes(issuer), "the bundle should not carry the issuer: the browser reaches it through the proxy");
+  if (callsApi) {
+    // The page signs in for your API (the bundle names it) and calls it on its own origin,
+    // which the dev and preview servers pass on: without a token, your API's 401.
+    expect(bundle.includes(API_IDENTIFIER), "the bundle should name your API, for the Provider's api");
+    const before = callsApi.api.calls.length;
+    const reached = await http("GET", `${base}${callsApi.proxy}`);
+    const calls = callsApi.api.calls.slice(before);
+    expect(
+      reached.status === 401 && calls.some((c) => c.path === callsApi.proxy),
+      `${callsApi.proxy} should reach your API through the dev server: ${reached.status} ${JSON.stringify(calls)}`,
+    );
+  }
 }
 
 async function apiGuide(base, guide, mint) {
@@ -322,7 +334,7 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
     try {
       const base = `http://127.0.0.1:${port}`;
       if (guide.job === "api") await apiGuide(base, guide, issuer.mint);
-      else if (guide.app.type === "spa") await spaGuide(base, check, issuer.issuer, project);
+      else if (guide.app.type === "spa") await spaGuide(base, check, issuer.issuer, project, callsApi ? { proxy: check.callsApi.proxy, api } : null);
       else await signInGuide(base, check, issuer.issuer, callsApi ? { page: check.callsApi.page, api } : null);
     } catch (err) {
       err.message += `\n--- the app's output ---\n${app.output().slice(-3000)}`;
