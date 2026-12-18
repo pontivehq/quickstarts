@@ -78,6 +78,8 @@ jobs:
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install --global npm@^11.5.1
       - run: npm ci
       - run: npm test
       - run: npm run build
