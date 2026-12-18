@@ -1,0 +1,67 @@
+{
+  "id": "nextjs",
+  "name": "Next.js",
+  "job": "sign-in",
+  "group": "full-stack",
+  "language": "typescript",
+  "app": {
+    "type": "web",
+    "port": 3000,
+    "redirectPaths": ["/api/auth/callback"],
+    "postLogoutPaths": ["/"]
+  },
+  "scaffold": {
+    "commands": ["npx create-next-app@latest my-app --yes", "cd my-app"],
+    "dir": "my-app"
+  },
+  "install": ["npm install @pontive/nextjs"],
+  "env": {
+    "file": ".env.local",
+    "variables": ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_CLIENT_SECRET", "PONTIVE_SESSION_SECRET"],
+    "note": "Read by Next.js on the server only: none of them is a NEXT_PUBLIC_ variable."
+  },
+  "steps": [
+    {
+      "path": "lib/pontive.ts",
+      "action": "create",
+      "title": "Configure Pontive, on the server only",
+      "language": "typescript"
+    },
+    {
+      "path": "app/api/auth/[...pontive]/route.ts",
+      "action": "create",
+      "title": "Add the sign-in routes",
+      "language": "typescript"
+    },
+    {
+      "path": "proxy.ts",
+      "action": "create",
+      "title": "Keep the session current",
+      "language": "typescript"
+    },
+    {
+      "path": "app/layout.tsx",
+      "action": "edit",
+      "title": "Wrap the page in pontive.Provider",
+      "language": "tsx",
+      "edits": [
+        { "find": "import \"./globals.css\";", "replace": "import { pontive } from \"@/lib/pontive\";\nimport \"./globals.css\";" },
+        { "find": "{children}", "replace": "<pontive.Provider>{children}</pontive.Provider>" }
+      ]
+    },
+    {
+      "path": "app/page.tsx",
+      "action": "replace",
+      "title": "Show who is signed in",
+      "language": "tsx"
+    }
+  ],
+  "run": { "commands": ["npm run dev"], "url": "http://localhost:3000" },
+  "check": {
+    "scaffold": ["npx --yes create-next-app@latest my-app --yes --disable-git --skip-install", "cd my-app", "npm install --no-audit --no-fund"],
+    "verify": ["npm run lint", "npm run build"],
+    "start": "npx next start -p $PORT -H 127.0.0.1",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com"
+  }
+}

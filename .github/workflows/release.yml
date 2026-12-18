@@ -1,0 +1,88 @@
+name: release
+
+# release-please, run with its CLI (the org allows GitHub-owned actions only):
+# a push to main opens or updates the release PR; merging that PR tags the
+# release and creates the GitHub release; the publish job then publishes the
+# package to npm, but only while the repository variable NPM_PUBLISH is 1.
+# Every release is a patch (release-please-config.json: always-bump-patch).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.tag.outputs.release_created }}
+      tag: ${{ steps.tag.outputs.tag }}
+    env:
+      GITHUB_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+      RELEASE_PLEASE: release-please@17.11.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create the GitHub release for a merged release PR
+        run: npx --yes "$RELEASE_PLEASE" github-release --token="$GITHUB_TOKEN" --repo-url="$GITHUB_REPOSITORY"
+
+      - name: Open or update the release PR
+        run: npx --yes "$RELEASE_PLEASE" release-pr --token="$GITHUB_TOKEN" --repo-url="$GITHUB_REPOSITORY"
+
+      - name: Was this commit released?
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}
+        run: |
+          tag="v$(jq -r .version package.json)"
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null || true)
+          if [ "$sha" = "$GITHUB_SHA" ]; then
+            echo "release_created=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            if [ "$NPM_PUBLISH" != "1" ]; then
+              echo "::notice title=Not published::$tag was released on GitHub but not published to npm: set the repository variable NPM_PUBLISH to 1 once npm publishing is set up."
+            fi
+          else
+            echo "release_created=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true' && vars.NPM_PUBLISH == '1'
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@pontive/quickstarts
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # Trusted publishing when the package has a trusted publisher on npm;
+      # NPM_TOKEN otherwise. Provenance either way.
+      - run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

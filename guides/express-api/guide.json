@@ -1,0 +1,31 @@
+{
+  "id": "express-api",
+  "name": "Express",
+  "job": "api",
+  "group": "api",
+  "language": "javascript",
+  "api": { "port": 4000, "route": "/api/data", "scope": "read" },
+  "scaffold": {
+    "commands": ["mkdir my-api", "cd my-api", "npm init -y", "npm pkg set type=module"],
+    "dir": "my-api"
+  },
+  "install": ["npm install express @pontive/server"],
+  "env": {
+    "file": ".env.local",
+    "variables": ["PONTIVE_ISSUER", "PONTIVE_API_IDENTIFIER"],
+    "note": "Node loads it with --env-file."
+  },
+  "steps": [
+    {
+      "path": "server.js",
+      "action": "create",
+      "title": "Accept your app's access tokens",
+      "language": "javascript"
+    }
+  ],
+  "run": { "commands": ["node --env-file=.env.local --watch server.js"], "url": "http://localhost:4000" },
+  "check": {
+    "verify": ["node --check server.js"],
+    "start": "node --env-file=.env.local server.js"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "@pontive/quickstarts",
+  "version": "0.0.0",
+  "description": "Pontive's quick-start guides: one source for the dashboard, the docs and the CLI.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/quickstarts.git"
+  },
+  "homepage": "https://github.com/pontivehq/quickstarts#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/quickstarts/issues"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./guides.json": "./dist/guides.json"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test \"scripts/*.test.mjs\""
+  },
+  "devDependencies": {
+    "jose": "^6.2.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,62 @@
+name: ci
+
+# Every guide, on every pull request and push: its framework's scaffold at
+# @latest, the guide applied, the framework's own checks, then the app
+# signed in and out (or its API called) against a local mock issuer. No
+# credentials: the nightly check against a real instance lives elsewhere.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Daily, so a framework's new release that breaks a guide is caught the
+    # day it ships, not on the next pull request.
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      guides: ${{ steps.guides.outputs.guides }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - id: guides
+        run: echo "guides=$(jq -c . guides/order.json)" >> "$GITHUB_OUTPUT"
+
+  guide:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        guide: ${{ fromJSON(needs.package.outputs.guides) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: npm ci
+      - run: node scripts/check.mjs ${{ matrix.guide }}

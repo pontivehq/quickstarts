@@ -1,0 +1,17 @@
+{
+  "id": "flask-api",
+  "name": "Flask",
+  "job": "api",
+  "group": "api",
+  "language": "python",
+  "api": { "port": 4000, "route": "/api/data", "scope": "read" },
+  "scaffold": {
+    "commands": ["mkdir my-api", "cd my-api", "python3 -m venv .venv", "source .venv/bin/activate"],
+    "dir": "my-api"
+  },
+  "install": ["pip install flask \"pontive[flask]\" python-dotenv"],
+  "env": { "file": ".env.local", "variables": ["PONTIVE_ISSUER", "PONTIVE_API_IDENTIFIER"], "note": "Loaded by python-dotenv when the API starts." },
+  "steps": [{ "path": "app.py", "action": "create", "title": "Accept your app's access tokens", "language": "python" }],
+  "run": { "commands": ["flask --app app run --debug --port 4000"], "url": "http://localhost:4000" },
+  "check": { "verify": ["python -m py_compile app.py"], "start": "flask --app app run --port $PORT --host 127.0.0.1" }
+}

@@ -1,0 +1,86 @@
+{
+  "id": "django-api",
+  "name": "Django",
+  "job": "api",
+  "group": "api",
+  "language": "python",
+  "api": {
+    "port": 8000,
+    "route": "/api/data",
+    "scope": "read"
+  },
+  "scaffold": {
+    "commands": [
+      "mkdir my-api",
+      "cd my-api",
+      "python3 -m venv .venv",
+      "source .venv/bin/activate",
+      "pip install django",
+      "django-admin startproject mysite ."
+    ],
+    "dir": "my-api"
+  },
+  "install": [
+    "pip install \"pontive[django]\" python-dotenv"
+  ],
+  "env": {
+    "file": ".env.local",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_API_IDENTIFIER"
+    ],
+    "note": "Loaded by python-dotenv in settings.py."
+  },
+  "steps": [
+    {
+      "path": "mysite/settings.py",
+      "action": "edit",
+      "title": "Load .env.local",
+      "language": "python",
+      "edits": [
+        {
+          "find": "from pathlib import Path",
+          "replace": "from pathlib import Path\n\nfrom dotenv import load_dotenv"
+        },
+        {
+          "find": "BASE_DIR = Path(__file__).resolve().parent.parent",
+          "replace": "BASE_DIR = Path(__file__).resolve().parent.parent\n\nload_dotenv(BASE_DIR / '.env.local')"
+        }
+      ]
+    },
+    {
+      "path": "mysite/api.py",
+      "action": "create",
+      "title": "Accept your app's access tokens",
+      "language": "python"
+    },
+    {
+      "path": "mysite/urls.py",
+      "action": "edit",
+      "title": "Route the API",
+      "language": "python",
+      "edits": [
+        {
+          "find": "from django.urls import path\n",
+          "replace": "from django.urls import path\nfrom pontive.django import well_known_urls\n\nfrom . import api\n"
+        },
+        {
+          "find": "urlpatterns = [\n",
+          "replace": "urlpatterns = [\n    path('api/data', api.data),\n    *well_known_urls(api.resource_server),\n"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "commands": [
+      "python manage.py runserver 4000"
+    ],
+    "url": "http://localhost:4000"
+  },
+  "check": {
+    "verify": [
+      "python manage.py check"
+    ],
+    "start": "python manage.py runserver 127.0.0.1:$PORT --noreload"
+  }
+}

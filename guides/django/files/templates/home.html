@@ -1,0 +1,7 @@
+{% if user.is_authenticated %}
+  <p>Signed in as {{ user.email }}</p>
+  <p><a href="/account">Account</a></p>
+  <form method="post" action="/api/auth/logout"><button>Sign out</button></form>
+{% else %}
+  <form action="/api/auth/login"><button>Sign in</button></form>
+{% endif %}

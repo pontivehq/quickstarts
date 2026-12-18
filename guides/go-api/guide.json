@@ -1,0 +1,54 @@
+{
+  "id": "go-api",
+  "name": "Go",
+  "job": "api",
+  "group": "api",
+  "language": "go",
+  "api": {
+    "port": 4000,
+    "route": "/api/data",
+    "scope": "read"
+  },
+  "scaffold": {
+    "commands": [
+      "mkdir my-api",
+      "cd my-api",
+      "go mod init example.com/my-api"
+    ],
+    "dir": "my-api"
+  },
+  "install": [
+    "go get github.com/pontivehq/pontive-go/resourceserver"
+  ],
+  "env": {
+    "file": ".env.local",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_API_IDENTIFIER"
+    ],
+    "note": "Go reads no file: the run command loads it into the environment."
+  },
+  "steps": [
+    {
+      "path": "main.go",
+      "action": "create",
+      "title": "Accept your app's access tokens",
+      "language": "go"
+    }
+  ],
+  "run": {
+    "commands": [
+      "set -a; . ./.env.local; set +a",
+      "go run ."
+    ],
+    "url": "http://localhost:4000"
+  },
+  "check": {
+    "verify": [
+      "go mod tidy",
+      "go vet ./...",
+      "go build -o app ."
+    ],
+    "start": "set -a; . ./.env.local; set +a; exec ./app"
+  }
+}

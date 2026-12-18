@@ -1,0 +1,123 @@
+{
+  "id": "django",
+  "name": "Django",
+  "job": "sign-in",
+  "group": "server-rendered",
+  "language": "python",
+  "app": {
+    "type": "web",
+    "port": 8000,
+    "redirectPaths": [
+      "/api/auth/callback"
+    ],
+    "postLogoutPaths": [
+      "/"
+    ]
+  },
+  "scaffold": {
+    "commands": [
+      "mkdir my-app",
+      "cd my-app",
+      "python3 -m venv .venv",
+      "source .venv/bin/activate",
+      "pip install django",
+      "django-admin startproject mysite ."
+    ],
+    "dir": "my-app"
+  },
+  "install": [
+    "pip install \"pontive[django]\" python-dotenv"
+  ],
+  "env": {
+    "file": ".env.local",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_CLIENT_ID",
+      "PONTIVE_CLIENT_SECRET",
+      "PONTIVE_SESSION_SECRET"
+    ],
+    "note": "Loaded by python-dotenv in settings.py."
+  },
+  "steps": [
+    {
+      "path": "mysite/settings.py",
+      "action": "edit",
+      "title": "Add Pontive's middleware, and sign every view in",
+      "language": "python",
+      "edits": [
+        {
+          "find": "from pathlib import Path",
+          "replace": "from pathlib import Path\n\nfrom dotenv import load_dotenv"
+        },
+        {
+          "find": "BASE_DIR = Path(__file__).resolve().parent.parent",
+          "replace": "BASE_DIR = Path(__file__).resolve().parent.parent\n\nload_dotenv(BASE_DIR / '.env.local')"
+        },
+        {
+          "find": "    'django.contrib.auth.middleware.AuthenticationMiddleware',\n",
+          "replace": "    'django.contrib.auth.middleware.AuthenticationMiddleware',\n    'pontive.django.PontiveMiddleware',\n    'django.contrib.auth.middleware.LoginRequiredMiddleware',\n"
+        },
+        {
+          "find": "ROOT_URLCONF = 'mysite.urls'",
+          "replace": "# Signed-out visitors start Pontive's sign-in, and come back.\nLOGIN_URL = '/api/auth/login'\n\nROOT_URLCONF = 'mysite.urls'"
+        },
+        {
+          "find": "'DIRS': [],",
+          "replace": "'DIRS': [BASE_DIR / 'templates'],"
+        }
+      ]
+    },
+    {
+      "path": "mysite/views.py",
+      "action": "create",
+      "title": "Add the pages",
+      "language": "python"
+    },
+    {
+      "path": "templates/home.html",
+      "action": "create",
+      "title": "Show who is signed in",
+      "language": "html"
+    },
+    {
+      "path": "templates/account.html",
+      "action": "create",
+      "title": "A page for signed-in users only",
+      "language": "html"
+    },
+    {
+      "path": "mysite/urls.py",
+      "action": "edit",
+      "title": "Route the pages",
+      "language": "python",
+      "edits": [
+        {
+          "find": "from django.urls import path\n",
+          "replace": "from django.urls import path\n\nfrom . import views\n"
+        },
+        {
+          "find": "urlpatterns = [\n",
+          "replace": "urlpatterns = [\n    path('', views.home),\n    path('account', views.account),\n"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "commands": [
+      "python manage.py migrate",
+      "python manage.py runserver"
+    ],
+    "url": "http://localhost:8000"
+  },
+  "check": {
+    "verify": [
+      "python manage.py check",
+      "python manage.py migrate -v 0"
+    ],
+    "start": "python manage.py runserver 127.0.0.1:$PORT --noreload",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com",
+    "protected": "/account",
+    "protectedFetch": 302
+  }
+}

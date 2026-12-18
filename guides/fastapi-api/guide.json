@@ -1,0 +1,17 @@
+{
+  "id": "fastapi-api",
+  "name": "FastAPI",
+  "job": "api",
+  "group": "api",
+  "language": "python",
+  "api": { "port": 4000, "route": "/api/data", "scope": "read" },
+  "scaffold": {
+    "commands": ["mkdir my-api", "cd my-api", "python3 -m venv .venv", "source .venv/bin/activate"],
+    "dir": "my-api"
+  },
+  "install": ["pip install \"fastapi[standard]\" \"pontive[fastapi]\" python-dotenv"],
+  "env": { "file": ".env.local", "variables": ["PONTIVE_ISSUER", "PONTIVE_API_IDENTIFIER"], "note": "Loaded by python-dotenv when the API starts." },
+  "steps": [{ "path": "main.py", "action": "create", "title": "Accept your app's access tokens", "language": "python" }],
+  "run": { "commands": ["fastapi dev main.py --port 4000"], "url": "http://localhost:4000" },
+  "check": { "verify": ["python -m py_compile main.py"], "start": "fastapi run main.py --port $PORT --host 127.0.0.1" }
+}

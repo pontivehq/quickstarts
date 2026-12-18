@@ -1,0 +1,64 @@
+{
+  "id": "go",
+  "name": "Go",
+  "job": "sign-in",
+  "group": "server-rendered",
+  "language": "go",
+  "app": {
+    "type": "web",
+    "port": 3000,
+    "redirectPaths": [
+      "/api/auth/callback"
+    ],
+    "postLogoutPaths": [
+      "/"
+    ]
+  },
+  "scaffold": {
+    "commands": [
+      "mkdir my-app",
+      "cd my-app",
+      "go mod init example.com/my-app"
+    ],
+    "dir": "my-app"
+  },
+  "install": [
+    "go get github.com/pontivehq/pontive-go/serverauth"
+  ],
+  "env": {
+    "file": ".env.local",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_CLIENT_ID",
+      "PONTIVE_CLIENT_SECRET",
+      "PONTIVE_SESSION_SECRET"
+    ],
+    "note": "Go reads no file: the run command loads it into the environment."
+  },
+  "steps": [
+    {
+      "path": "main.go",
+      "action": "create",
+      "title": "Sign people in, and show who is signed in",
+      "language": "go"
+    }
+  ],
+  "run": {
+    "commands": [
+      "set -a; . ./.env.local; set +a",
+      "go run ."
+    ],
+    "url": "http://localhost:3000"
+  },
+  "check": {
+    "verify": [
+      "go mod tidy",
+      "go vet ./...",
+      "go build -o app ."
+    ],
+    "start": "set -a; . ./.env.local; set +a; exec ./app",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com",
+    "protected": "/account"
+  }
+}
