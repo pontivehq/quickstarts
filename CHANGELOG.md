@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.0.1 (2026-12-18)
+
+
+### Bug Fixes
+
+* **check:** a local SDK build replaces only the guide's own packages ([97a0ef2](https://github.com/pontivehq/quickstarts/commit/97a0ef2aebf463676006dc94a6c118e4385d289b))
+* **release:** publish with npm 11.5.1 or later, which trusted publishing needs ([d7dd663](https://github.com/pontivehq/quickstarts/commit/d7dd663700d86a085bc6725e1768114ad50265f4))
+* **release:** stage each release on npm for a maintainer's approval ([ade557b](https://github.com/pontivehq/quickstarts/commit/ade557b8c55c33c89dc09d9f8886f2c4b3c94b98))
+* **release:** the first release is 0.0.1 ([6ffd68b](https://github.com/pontivehq/quickstarts/commit/6ffd68b71016f1efea9343ed4a6f892bbf2a76c8))
+* the quick-start guides for Next.js, React, Express, FastAPI, Flask, Django and Go, with their check ([16b3d13](https://github.com/pontivehq/quickstarts/commit/16b3d13ae7a78cb88a1d530e1358e15e6b108ec8))
