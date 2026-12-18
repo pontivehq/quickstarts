@@ -293,11 +293,25 @@ function localSdk(guide, project) {
     return go ? `go mod edit -replace github.com/pontivehq/pontive-go=${JSON.stringify(go)} && go mod tidy` : null;
   }
   if (!npm) return null;
-  const pkg = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
-  const installed = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((n) => n.startsWith("@pontive/"));
-  const tarballs = readdirSync(npm).filter((f) => f.endsWith(".tgz"));
-  // Every @pontive tarball, so the installed ones' own @pontive dependencies come from the build too.
-  return installed.length > 0 ? `npm install --no-audit --no-fund ${tarballs.map((f) => JSON.stringify(join(npm, f))).join(" ")}` : null;
+  const manifest = join(project, "package.json");
+  const pkg = JSON.parse(readFileSync(manifest, "utf8"));
+  if (!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((n) => n.startsWith("@pontive/"))) return null;
+  // Each tarball by the package it holds (pontive-nextjs-1.2.3.tgz is @pontive/nextjs).
+  const tarballs = new Map(
+    readdirSync(npm)
+      .filter((f) => f.endsWith(".tgz"))
+      .map((f) => [`@pontive/${f.replace(/^pontive-/, "").replace(/-\d+\.\d+\.\d+.*\.tgz$/, "")}`, join(npm, f)]),
+  );
+  // The guide's own packages from the build, and through overrides their
+  // @pontive dependencies too, without adding any the guide doesn't install.
+  // npm refuses an override that differs from a direct dependency, so the
+  // direct ones name the same file.
+  pkg.overrides = { ...pkg.overrides, ...Object.fromEntries([...tarballs].map(([name, file]) => [name, `file:${file}`])) };
+  for (const field of ["dependencies", "devDependencies"]) {
+    for (const name of Object.keys(pkg[field] ?? {})) if (tarballs.has(name)) pkg[field][name] = `file:${tarballs.get(name)}`;
+  }
+  writeFileSync(manifest, `${JSON.stringify(pkg, null, 2)}\n`);
+  return "npm install --no-audit --no-fund";
 }
 
 /** Python guides run inside their virtualenv. */
