@@ -5,7 +5,7 @@
   "group": "api",
   "language": "python",
   "api": {
-    "port": 8000,
+    "port": 4000,
     "route": "/api/data",
     "scope": "read"
   },

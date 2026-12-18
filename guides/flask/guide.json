@@ -17,7 +17,19 @@
   },
   "steps": [{ "path": "app.py", "action": "create", "title": "Sign people in, and show who is signed in", "language": "python" }],
   "run": { "commands": ["flask --app app run --debug --port 3000"], "url": "http://localhost:3000" },
+  "callsApi": {
+    "variables": ["PONTIVE_API_IDENTIFIER", "API_URL"],
+    "steps": [
+      {
+        "path": "app.py",
+        "action": "create",
+        "title": "Sign in for your API too, and call it as the signed-in user",
+        "language": "python"
+      }
+    ]
+  },
   "check": {
+    "callsApi": { "page": "/account" },
     "verify": ["python -m py_compile app.py"],
     "start": "flask --app app run --port $PORT --host 127.0.0.1",
     "signedOut": "Sign in",

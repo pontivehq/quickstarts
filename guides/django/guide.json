@@ -109,7 +109,38 @@
     ],
     "url": "http://localhost:8000"
   },
+  "callsApi": {
+    "variables": ["PONTIVE_API_IDENTIFIER", "API_URL"],
+    "steps": [
+      {
+        "path": "mysite/settings.py",
+        "action": "edit",
+        "title": "Add Pontive's middleware, sign every view in, and sign in for your API",
+        "language": "python",
+        "edits": [
+          { "find": "from pathlib import Path", "replace": "import os\nfrom pathlib import Path\n\nfrom dotenv import load_dotenv\nfrom pontive import Api" },
+          { "find": "BASE_DIR = Path(__file__).resolve().parent.parent", "replace": "BASE_DIR = Path(__file__).resolve().parent.parent\n\nload_dotenv(BASE_DIR / '.env.local')" },
+          { "find": "    'django.contrib.auth.middleware.AuthenticationMiddleware',\n", "replace": "    'django.contrib.auth.middleware.AuthenticationMiddleware',\n    'pontive.django.PontiveMiddleware',\n    'django.contrib.auth.middleware.LoginRequiredMiddleware',\n" },
+          { "find": "ROOT_URLCONF = 'mysite.urls'", "replace": "# Signed-out visitors start Pontive's sign-in, and come back.\nLOGIN_URL = '/api/auth/login'\n\n# Sign-in also asks for your API's read scope, so the session's access token is addressed to it.\nPONTIVE = {'api': Api(resource=os.environ['PONTIVE_API_IDENTIFIER'], scopes=['read'])}\n\nROOT_URLCONF = 'mysite.urls'" },
+          { "find": "'DIRS': [],", "replace": "'DIRS': [BASE_DIR / 'templates']," }
+        ]
+      },
+      {
+        "path": "mysite/views.py",
+        "action": "create",
+        "title": "Add the pages, the account page calling your API",
+        "language": "python"
+      },
+      {
+        "path": "templates/account.html",
+        "action": "create",
+        "title": "A page for signed-in users only, with your API's answer",
+        "language": "html"
+      }
+    ]
+  },
   "check": {
+    "callsApi": { "page": "/account" },
     "verify": [
       "python manage.py check",
       "python manage.py migrate -v 0"

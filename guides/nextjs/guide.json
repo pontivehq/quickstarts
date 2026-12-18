@@ -57,7 +57,25 @@
     }
   ],
   "run": { "commands": ["npm run dev"], "url": "http://localhost:3000" },
+  "callsApi": {
+    "variables": ["PONTIVE_API_IDENTIFIER", "API_URL"],
+    "steps": [
+      {
+        "path": "lib/pontive.ts",
+        "action": "create",
+        "title": "Configure Pontive, signing in for your API too",
+        "language": "typescript"
+      },
+      {
+        "path": "app/page.tsx",
+        "action": "replace",
+        "title": "Show who is signed in, and call your API as them",
+        "language": "tsx"
+      }
+    ]
+  },
   "check": {
+    "callsApi": { "page": "/" },
     "scaffold": ["npx --yes create-next-app@latest my-app --yes --disable-git --skip-install", "cd my-app", "npm install --no-audit --no-fund"],
     "verify": ["npm run lint", "npm run build"],
     "start": "npx next start -p $PORT -H 127.0.0.1",

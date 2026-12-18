@@ -5,7 +5,7 @@
 // against a real development instance.
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { exportJWK, generateKeyPair, jwtVerify, SignJWT } from "jose";
 
 export const TEST_USER = { sub: "user_quickstart", email: "dev@example.com", name: "Dev Example" };
 
@@ -13,7 +13,8 @@ const b64url = (buf) => Buffer.from(buf).toString("base64url");
 
 /**
  * Starts the issuer on a free port of 127.0.0.1. `mint({ aud, scope })` signs
- * an access token for an API guide's checks.
+ * an access token for an API guide's checks; `verify(token)` checks one it
+ * signed and returns its claims.
  */
 export async function startMockIssuer() {
   const { privateKey, publicKey } = await generateKeyPair("ES256");
@@ -167,6 +168,7 @@ export async function startMockIssuer() {
   return {
     issuer,
     mint,
+    verify: async (token) => (await jwtVerify(token, publicKey, { issuer })).payload,
     log,
     close: () => new Promise((resolve) => server.close(resolve)),
   };

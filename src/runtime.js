@@ -12,6 +12,19 @@ export function applyEdits(source, edits, path = "the file") {
   return out;
 }
 
+export function withCallsApi(guide) {
+  const { callsApi, ...rest } = guide;
+  if (!callsApi) return rest;
+  const replacing = new Map(callsApi.steps.map((step) => [step.path, step]));
+  const steps = guide.steps.map((step) => replacing.get(step.path) ?? step);
+  const added = callsApi.steps.filter((step) => !guide.steps.some((s) => s.path === step.path));
+  return {
+    ...rest,
+    env: { ...guide.env, variables: [...new Set([...guide.env.variables, ...callsApi.variables])] },
+    steps: [...steps, ...added],
+  };
+}
+
 export function envFile(guide, values) {
   return guide.env.variables.map((name) => `${name}=${values[name] ?? ""}`).join("\n") + "\n";
 }

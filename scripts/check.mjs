@@ -4,10 +4,14 @@
 // the framework's own lint, type-check and build, then the app started and
 // used against a mock issuer: signed out, signed in through the hosted
 // sign-in's redirects, signed out again; or, for an API, called with no
-// token, a token without the scope, and a good one.
+// token, a token without the scope, and a good one. A sign-in guide with a
+// callsApi part is checked a second time as `<id>+api`, signing in for the
+// API and calling a reference API that takes only a token addressed to it
+// with the read scope, as the API guides do.
 //
 //   node scripts/check.mjs                 every guide
-//   node scripts/check.mjs nextjs express  these
+//   node scripts/check.mjs nextjs express  these (express+api: its callsApi part)
+//   --list                                 print every check's name, as JSON
 //   --keep                                 keep the projects (printed)
 //
 // Against an SDK build not yet released, so an SDK's own CI can run the
@@ -18,11 +22,11 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { request as httpRequest } from "node:http";
+import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { applyEdits, envFile } from "../src/runtime.js";
+import { applyEdits, envFile, withCallsApi } from "../src/runtime.js";
 import { loadGuides } from "./build.mjs";
 import { startMockIssuer, TEST_USER } from "./mock-issuer.mjs";
 
@@ -133,7 +137,43 @@ function expect(condition, message) {
 
 // --- the probes ------------------------------------------------------------------
 
-async function signInGuide(base, check, issuer) {
+/**
+ * The developer's API as the API guides build it, at `url`: a token the issuer
+ * signed, addressed to the API and holding the read scope, gets 200 naming the
+ * caller; any other gets 401 or 403. `calls` records each answer's status.
+ */
+async function startReferenceApi(verify) {
+  const calls = [];
+  const server = createHttpServer(async (req, res) => {
+    const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
+    let status = 401;
+    let body = { error: "invalid_token" };
+    try {
+      const claims = token ? await verify(token) : null;
+      if (claims && [claims.aud].flat().includes(API_IDENTIFIER)) {
+        if (String(claims.scope ?? "").split(" ").includes("read")) {
+          status = 200;
+          body = { caller: claims.sub, organization: claims.org_id ?? null };
+        } else {
+          status = 403;
+          body = { error: "insufficient_scope" };
+        }
+      }
+    } catch {
+      // A token the issuer did not sign, or expired: 401.
+    }
+    calls.push({ path: req.url, status });
+    res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    calls,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+async function signInGuide(base, check, issuer, callsApi) {
   const jar = new Jar();
   const page = async (path) => {
     const res = await http("GET", `${base}${path}`, { headers: { ...NAVIGATE, cookie: jar.header() } });
@@ -160,6 +200,10 @@ async function signInGuide(base, check, issuer) {
   expect(authorize.origin === issuer && authorize.pathname === "/oauth2/authorize", `sign-in should go to the issuer's authorize: ${authorize}`);
   const q = authorize.searchParams;
   expect(q.get("code_challenge_method") === "S256" && q.get("state") && q.get("nonce") && q.get("response_type") === "code", `authorize needs PKCE S256, state and nonce: ${authorize.search}`);
+  if (callsApi) {
+    expect(q.get("resource") === API_IDENTIFIER, `sign-in should name your API as the resource: ${authorize.search}`);
+    expect((q.get("scope") ?? "").split(" ").includes("read"), `sign-in should ask for your API's read scope: ${q.get("scope")}`);
+  }
 
   const issued = await http("GET", authorize.toString());
   expect(issued.status === 302, `the issuer should send the code back: ${issued.status} ${issued.text}`);
@@ -177,6 +221,13 @@ async function signInGuide(base, check, issuer) {
   if (check.protected) {
     const guarded = await page(check.protected);
     expect(guarded.status === 200 && guarded.text.includes(TEST_USER.email), `signed in, ${check.protected}: ${guarded.status} ${guarded.text.slice(0, 300)}`);
+  }
+  if (callsApi) {
+    const before = callsApi.api.calls.length;
+    const shown = await page(callsApi.page);
+    const calls = callsApi.api.calls.slice(before);
+    expect(calls.some((c) => c.status === 200), `signed in, ${callsApi.page} should call your API with a token for it: ${JSON.stringify(calls)}`);
+    expect(shown.status === 200 && shown.text.includes("caller"), `signed in, ${callsApi.page} should show your API's answer: ${shown.status} ${shown.text.slice(0, 400)}`);
   }
 
   // Sign out: a form's POST, through the issuer's logout, back to the home page.
@@ -221,8 +272,9 @@ async function apiGuide(base, guide, mint) {
 
 // --- one guide -------------------------------------------------------------------
 
-async function checkGuide({ id, guide, check }, issuer) {
-  const work = mkdtempSync(join(realpathSync(tmpdir()), `quickstart-${id}-`));
+async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
+  const guide = callsApi ? withCallsApi(base) : base;
+  const work = mkdtempSync(join(realpathSync(tmpdir()), `quickstart-${id.replace("+", "-")}-`));
   const project = join(work, guide.scaffold.dir);
   const env = { ...process.env, CI: "1", npm_config_yes: "true", NEXT_TELEMETRY_DISABLED: "1", PONTIVE_KEYLESS: "0" };
   for (const name of Object.keys(env)) if (name.startsWith("PONTIVE_") && name !== "PONTIVE_KEYLESS") delete env[name];
@@ -246,6 +298,7 @@ async function checkGuide({ id, guide, check }, issuer) {
       PONTIVE_CLIENT_SECRET: randomBytes(24).toString("base64url"),
       PONTIVE_SESSION_SECRET: randomBytes(32).toString("base64url"),
       PONTIVE_API_IDENTIFIER: API_IDENTIFIER,
+      API_URL: api.url,
     };
     writeFileSync(join(project, guide.env.file), envFile(guide, values));
     for (const s of guide.steps) {
@@ -270,7 +323,7 @@ async function checkGuide({ id, guide, check }, issuer) {
       const base = `http://127.0.0.1:${port}`;
       if (guide.job === "api") await apiGuide(base, guide, issuer.mint);
       else if (guide.app.type === "spa") await spaGuide(base, check, issuer.issuer, project);
-      else await signInGuide(base, check, issuer.issuer);
+      else await signInGuide(base, check, issuer.issuer, callsApi ? { page: check.callsApi.page, api } : null);
     } catch (err) {
       err.message += `\n--- the app's output ---\n${app.output().slice(-3000)}`;
       throw err;
@@ -321,25 +374,33 @@ function withVenv(guide) {
 
 // --- all of them -----------------------------------------------------------------
 
-const all = loadGuides().filter((g) => only.length === 0 || only.includes(g.id));
+// Every guide, and each sign-in guide's callsApi part as `<id>+api`.
+const targets = loadGuides().flatMap((g) => (g.guide.callsApi ? [g, { ...g, id: `${g.id}+api`, callsApi: true }] : [g]));
+if (args.includes("--list")) {
+  console.log(JSON.stringify(targets.map((t) => t.id)));
+  process.exit(0);
+}
+const all = targets.filter((g) => only.length === 0 || only.includes(g.id));
 if (all.length === 0) {
   console.error(`no guide named ${only.join(", ")}`);
   process.exit(2);
 }
 
 const issuer = await startMockIssuer();
+const api = await startReferenceApi(issuer.verify);
 const failed = [];
 for (const g of all) {
   const started = Date.now();
   console.log(`${g.id}`);
   try {
-    await checkGuide(g, issuer);
+    await checkGuide(g, issuer, api);
     console.log(`  passed in ${Math.round((Date.now() - started) / 1000)}s`);
   } catch (err) {
     failed.push(g.id);
     console.log(`  FAILED: ${err.message}`);
   }
 }
+await api.close();
 await issuer.close();
 
 console.log(failed.length === 0 ? `\nall ${all.length} passed` : `\n${failed.length} of ${all.length} failed: ${failed.join(", ")}`);

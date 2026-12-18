@@ -29,7 +29,19 @@
     }
   ],
   "run": { "commands": ["node --env-file=.env.local --watch server.js"], "url": "http://localhost:3000" },
+  "callsApi": {
+    "variables": ["PONTIVE_API_IDENTIFIER", "API_URL"],
+    "steps": [
+      {
+        "path": "server.js",
+        "action": "create",
+        "title": "Sign in for your API too, and call it as the signed-in user",
+        "language": "javascript"
+      }
+    ]
+  },
   "check": {
+    "callsApi": { "page": "/account" },
     "verify": ["node --check server.js"],
     "start": "node --env-file=.env.local server.js",
     "signedOut": "Sign in",

@@ -6,7 +6,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { applyEdits, envFile } from "../src/runtime.js";
+import { applyEdits, envFile, withCallsApi } from "../src/runtime.js";
 import { loadGuides } from "./build.mjs";
 
 const guidesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "guides");
@@ -26,7 +26,7 @@ test("a sign-in guide lands back on its home page after sign-out", () => {
 
 test("no guide prints a session's value into HTML unescaped", () => {
   for (const { guide } of loadGuides()) {
-    for (const step of guide.steps) {
+    for (const step of [...guide.steps, ...(guide.callsApi?.steps ?? [])]) {
       const text = step.content ?? step.edits.map((e) => e.replace).join("\n");
       // Template literals and f-strings that build HTML go through an escape.
       for (const line of text.split("\n")) {
@@ -61,4 +61,41 @@ test("applyEdits refuses a find that is missing or repeated", () => {
 test("envFile writes the guide's variables in order, empty when unknown", () => {
   const guide = { env: { variables: ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID"] } };
   assert.equal(envFile(guide, { PONTIVE_CLIENT_ID: "app_1" }), "PONTIVE_ISSUER=\nPONTIVE_CLIENT_ID=app_1\n");
+});
+
+test("withCallsApi puts the API's steps in place of the guide's, and adds its variables once", () => {
+  const guide = {
+    id: "g",
+    env: { file: ".env", variables: ["PONTIVE_ISSUER", "API_URL"] },
+    steps: [
+      { path: "a.js", action: "create", content: "a" },
+      { path: "b.js", action: "create", content: "b" },
+    ],
+    callsApi: {
+      variables: ["PONTIVE_API_IDENTIFIER", "API_URL"],
+      steps: [
+        { path: "b.js", action: "create", content: "b, calling the API" },
+        { path: "c.js", action: "create", content: "c" },
+      ],
+    },
+  };
+  const out = withCallsApi(guide);
+  assert.deepEqual(out.env.variables, ["PONTIVE_ISSUER", "API_URL", "PONTIVE_API_IDENTIFIER"]);
+  assert.deepEqual(
+    out.steps.map((s) => s.content),
+    ["a", "b, calling the API", "c"],
+  );
+  assert.equal("callsApi" in out, false);
+  assert.deepEqual(withCallsApi({ id: "plain", env: guide.env, steps: guide.steps }).steps, guide.steps);
+});
+
+test("every callsApi part signs in for the API from its identifier and calls API_URL", () => {
+  for (const { guide } of loadGuides()) {
+    if (!guide.callsApi) continue;
+    assert.deepEqual(guide.callsApi.variables, ["PONTIVE_API_IDENTIFIER", "API_URL"], guide.id);
+    const text = guide.callsApi.steps.map((s) => s.content ?? s.edits.map((e) => e.replace).join("\n")).join("\n");
+    assert.match(text, /PONTIVE_API_IDENTIFIER/, guide.id);
+    assert.match(text, /API_URL/, guide.id);
+    assert.match(text, /Bearer/, guide.id);
+  }
 });

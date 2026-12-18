@@ -11,13 +11,19 @@ export type GuideGroup = "front-end" | "full-stack" | "server-rendered" | "api";
 
 export type GuideLanguage = "typescript" | "javascript" | "python" | "go";
 
-/** The variables a guide's env file holds. The dashboard fills them in; none of them is ever in a browser bundle but the client id. */
+/**
+ * The variables a guide's env file holds. The dashboard fills them in; none of
+ * them is ever in a browser bundle but the client id. `PONTIVE_API_IDENTIFIER`
+ * is the developer's registered API (`api://acme`); `API_URL` is where that API
+ * answers, `http://localhost:` and its guide's `api.port`.
+ */
 export type GuideVariable =
   | "PONTIVE_ISSUER"
   | "PONTIVE_CLIENT_ID"
   | "PONTIVE_CLIENT_SECRET"
   | "PONTIVE_SESSION_SECRET"
-  | "PONTIVE_API_IDENTIFIER";
+  | "PONTIVE_API_IDENTIFIER"
+  | "API_URL";
 
 /** One exact change to a file the framework's scaffold wrote: `find` occurs in it once and becomes `replace`. */
 export interface GuideEdit {
@@ -38,6 +44,18 @@ export interface GuideStep {
   content?: string;
   /** `edit`: the changes, in order. Show each `replace`; apply them with {@link applyEdits}. */
   edits?: GuideEdit[];
+}
+
+/**
+ * A sign-in guide's part for an app that calls the developer's API (the quick
+ * start's second question, pontive-spec 61 §7): sign-in asks for a token
+ * addressed to the API, and a page calls it. Pair it with an API guide.
+ */
+export interface GuideCallsApi {
+  /** Added to the env file, after the guide's own. */
+  variables: GuideVariable[];
+  /** Each replaces the guide's step for the same file, or comes after the guide's steps. */
+  steps: GuideStep[];
 }
 
 export interface Guide {
@@ -72,13 +90,25 @@ export interface Guide {
   steps: GuideStep[];
   /** Starting it in development, and where it then answers. */
   run: { commands: string[]; url: string };
+  /** Sign-in guides: what changes when the app calls the developer's API. Apply it with {@link withCallsApi}. */
+  callsApi?: GuideCallsApi;
 }
 
 /** Every guide, in the order the quick start lists them. */
 export declare const guides: readonly Guide[];
 
-/** The guide with this id, or undefined. */
-export declare function guide(id: string): Guide | undefined;
+/**
+ * The guide with this id, or undefined. With `callsApi`, a sign-in guide as it
+ * reads when the app calls the developer's API ({@link withCallsApi}).
+ */
+export declare function guide(id: string, options?: { callsApi?: boolean }): Guide | undefined;
+
+/**
+ * The guide as it reads when the app calls the developer's API: its env file
+ * with `callsApi`'s variables, its steps with `callsApi`'s in their place. A
+ * guide without `callsApi` comes back as it is. The result has no `callsApi`.
+ */
+export declare function withCallsApi(guide: Guide): Guide;
 
 /**
  * A scaffold file with a step's edits applied. Throws when a `find` is not

@@ -50,7 +50,19 @@
     ],
     "url": "http://localhost:3000"
   },
+  "callsApi": {
+    "variables": ["PONTIVE_API_IDENTIFIER", "API_URL"],
+    "steps": [
+      {
+        "path": "main.go",
+        "action": "create",
+        "title": "Sign in for your API too, and call it as the signed-in user",
+        "language": "go"
+      }
+    ]
+  },
   "check": {
+    "callsApi": { "page": "/account" },
     "verify": [
       "go mod tidy",
       "go vet ./...",

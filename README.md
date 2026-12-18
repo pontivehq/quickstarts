@@ -40,6 +40,8 @@ for (const step of nextjs.steps) {
 }
 ```
 
+When the app calls an API of the developer's, the quick start's second question, a sign-in guide reads differently: sign-in asks for a token addressed to the API, and a page calls it. `guide(id, { callsApi: true })` gives it that way (or `withCallsApi(guide)`), with `PONTIVE_API_IDENTIFIER` and `API_URL` added to its env file. Show it beside the API's own guide (`express-api`, `fastapi-api` and the rest).
+
 `@pontive/quickstarts/guides.json` is the same guides as JSON, for anything that isn't JavaScript.
 
 ## A guide
@@ -48,6 +50,7 @@ A guide is a folder in `guides/`, listed in `guides/order.json`:
 
 - `guide.json`: the framework, the app or API it needs, the scaffold command, what to install, the env file, the steps in order, and how to run it. Its `check` block is the guide check's and isn't published.
 - `files/`: the files the steps create or replace, at their paths in the project.
+- `calls-api/`: for a sign-in guide with a `callsApi` part, the files its steps create or replace. Each of its steps takes the place of the guide's step for the same file, or comes after the guide's steps.
 
 An `edit` step changes a file the scaffold wrote: each `find` must occur in it exactly once. When a framework's scaffold changes, the check fails on the `find` it no longer has, and the guide is updated to follow.
 
@@ -58,6 +61,7 @@ npm ci
 npm test                         # the guides load and keep their rules
 node scripts/check.mjs           # every guide, end to end
 node scripts/check.mjs django    # one
+node scripts/check.mjs django+api   # its callsApi part, calling a reference API
 ```
 
 It needs Node 22 or later, Python 3.10 or later and Go 1.25 or later, and no credentials: it signs in against a local mock of a Pontive instance's auth server. To check the guides against an SDK build before it's released, point the check at it:

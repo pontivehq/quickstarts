@@ -34,7 +34,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - id: guides
-        run: echo "guides=$(jq -c . guides/order.json)" >> "$GITHUB_OUTPUT"
+        run: echo "guides=$(node scripts/check.mjs --list)" >> "$GITHUB_OUTPUT"
 
   guide:
     needs: package
