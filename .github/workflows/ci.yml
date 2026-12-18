@@ -60,3 +60,16 @@ jobs:
           cache: false
       - run: npm ci
       - run: node scripts/check.mjs ${{ matrix.guide }}
+
+  # The one status the main branch requires: the package and every guide.
+  check:
+    if: always()
+    needs: [package, guide]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PACKAGE: ${{ needs.package.result }}
+          GUIDES: ${{ needs.guide.result }}
+        run: |
+          echo "package: $PACKAGE, guides: $GUIDES"
+          test "$PACKAGE" = success && test "$GUIDES" = success
