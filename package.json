@@ -1,6 +1,6 @@
 {
   "name": "@pontive/quickstarts",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Pontive's quick-start guides: one source for the dashboard, the docs and the CLI.",
   "license": "MIT",
   "type": "module",
