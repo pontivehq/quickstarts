@@ -68,6 +68,10 @@ It needs Node 22 or later, Python 3.10 or later and Go 1.25 or later, and no cre
 | `QUICKSTARTS_PYTHON_WHEEL` | A `pontive` wheel |
 | `QUICKSTARTS_GO_SDK` | A checkout of `pontive-go` |
 
+## Releases
+
+Every release is a patch. Merging the release pull request tags it and stages it on npm through trusted publishing, with provenance; it goes live once a maintainer approves it with 2FA, on npmjs.com or with `npm stage approve`.
+
 ## Licence
 
 MIT

@@ -2,9 +2,12 @@ name: release
 
 # release-please, run with its CLI (the org allows GitHub-owned actions only):
 # a push to main opens or updates the release PR; merging that PR tags the
-# release and creates the GitHub release; the publish job then publishes the
-# package to npm, but only while the repository variable NPM_PUBLISH is 1.
-# Every release is a patch (release-please-config.json: always-bump-patch).
+# release and creates the GitHub release; the publish job then stages the
+# package on npm through trusted publishing, but only while the repository
+# variable NPM_PUBLISH is 1. A staged version goes live once a maintainer
+# approves it with 2FA, on npmjs.com or with `npm stage approve`: the trusted
+# publisher may stage, never publish. Every release is a patch
+# (release-please-config.json: always-bump-patch).
 
 on:
   push:
@@ -53,7 +56,7 @@ jobs:
             echo "release_created=true" >> "$GITHUB_OUTPUT"
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
             if [ "$NPM_PUBLISH" != "1" ]; then
-              echo "::notice title=Not published::$tag was released on GitHub but not published to npm: set the repository variable NPM_PUBLISH to 1 once npm publishing is set up."
+              echo "::notice title=Not staged::$tag was released on GitHub but not staged on npm: set the repository variable NPM_PUBLISH to 1 once npm publishing is set up."
             fi
           else
             echo "release_created=false" >> "$GITHUB_OUTPUT"
@@ -78,13 +81,15 @@ jobs:
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm install --global npm@^11.5.1
+      # npm stage arrived in npm 11.21.
+      - run: npm install --global npm@^11.21.3
       - run: npm ci
       - run: npm test
       - run: npm run build
-      # Trusted publishing when the package has a trusted publisher on npm;
-      # NPM_TOKEN otherwise. Provenance either way.
-      - run: npm publish --access public --provenance
+      # Through the trusted publisher (OIDC), with provenance. It waits for a
+      # maintainer's approval: npm stage list @pontive/quickstarts.
+      - run: npm stage publish --access public --provenance
+      - name: Ask for approval
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: echo "::notice title=Staged on npm::@pontive/quickstarts $TAG is staged. Approve it on npmjs.com, or with npm stage approve, to publish it."
