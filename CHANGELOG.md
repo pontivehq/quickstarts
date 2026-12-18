@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.0.2](https://github.com/pontivehq/quickstarts/compare/v0.0.1...v0.0.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ci:** one check job for the package and every guide; code owners ([a9d9436](https://github.com/pontivehq/quickstarts/commit/a9d943631f106983233f2b9517f9645757bb5fe2))
+* each sign-in guide calls your API when you have one ([826623b](https://github.com/pontivehq/quickstarts/commit/826623b326974abe3585c60996643c75ce0e8996))
+* **react:** the React guide calls your API when you have one ([b0e4010](https://github.com/pontivehq/quickstarts/commit/b0e40101ce88ee3f4f3a7f25c5fa4d2e6e6637be))
+
 ## 0.0.1 (2026-12-18)
 
 
