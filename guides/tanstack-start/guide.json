@@ -25,7 +25,7 @@
     "npm install @pontive/tanstack-start"
   ],
   "env": {
-    "file": ".env",
+    "file": ".env.local",
     "variables": [
       "PONTIVE_ISSUER",
       "PONTIVE_CLIENT_ID",
