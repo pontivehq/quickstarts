@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.5](https://github.com/pontivehq/quickstarts/compare/v0.0.4...v0.0.5) (2026-12-19)
+
+
+### Features
+
+* the Nuxt and TanStack Start guides ([5d3ffec](https://github.com/pontivehq/quickstarts/commit/5d3ffec3e05ef0ae6d5b60ac80fdc3dffc6a2ceb))
+
 ## [0.0.4](https://github.com/pontivehq/quickstarts/compare/v0.0.3...v0.0.4) (2026-12-19)
 
 
