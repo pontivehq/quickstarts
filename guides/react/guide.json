@@ -34,17 +34,17 @@
     {
       "path": "src/main.tsx",
       "action": "edit",
-      "title": "Wrap the app in the Provider",
+      "title": "Wrap the app in PontiveProvider, dropping the template's page styles",
       "language": "tsx",
       "edits": [
-        { "find": "import { createRoot } from 'react-dom/client'", "replace": "import { createRoot } from 'react-dom/client'\nimport { Provider } from '@pontive/react'" },
-        { "find": "    <App />", "replace": "    <Provider domain=\"/__pontive\" appId={import.meta.env.PONTIVE_CLIENT_ID}>\n      <App />\n    </Provider>" }
+        { "find": "import { createRoot } from 'react-dom/client'\nimport './index.css'", "replace": "import { createRoot } from 'react-dom/client'\nimport { PontiveProvider } from '@pontive/react'" },
+        { "find": "    <App />", "replace": "    <PontiveProvider domain=\"/__pontive\" appId={import.meta.env.PONTIVE_CLIENT_ID}>\n      <App />\n    </PontiveProvider>" }
       ]
     },
     {
       "path": "src/App.tsx",
       "action": "replace",
-      "title": "Sign in, and show who is signed in",
+      "title": "Sign in on /login, sign up on /signup, and show who is signed in",
       "language": "tsx"
     }
   ],
@@ -60,17 +60,17 @@
       {
         "path": "src/main.tsx",
         "action": "edit",
-        "title": "Wrap the app in the Provider, signing in for your API",
+        "title": "Wrap the app in PontiveProvider, signing in for your API, and drop the template's page styles",
         "language": "tsx",
         "edits": [
-          { "find": "import { createRoot } from 'react-dom/client'", "replace": "import { createRoot } from 'react-dom/client'\nimport { Provider } from '@pontive/react'" },
-          { "find": "    <App />", "replace": "    <Provider\n      domain=\"/__pontive\"\n      appId={import.meta.env.PONTIVE_CLIENT_ID}\n      api={{ resource: import.meta.env.PONTIVE_API_IDENTIFIER, scopes: ['read'] }}\n    >\n      <App />\n    </Provider>" }
+          { "find": "import { createRoot } from 'react-dom/client'\nimport './index.css'", "replace": "import { createRoot } from 'react-dom/client'\nimport { PontiveProvider } from '@pontive/react'" },
+          { "find": "    <App />", "replace": "    <PontiveProvider\n      domain=\"/__pontive\"\n      appId={import.meta.env.PONTIVE_CLIENT_ID}\n      api={{ resource: import.meta.env.PONTIVE_API_IDENTIFIER, scopes: ['read'] }}\n    >\n      <App />\n    </PontiveProvider>" }
         ]
       },
       {
         "path": "src/App.tsx",
         "action": "replace",
-        "title": "Sign in, and call your API as the signed-in user",
+        "title": "Sign in on /login, sign up on /signup, and call your API as the signed-in user",
         "language": "tsx"
       }
     ]

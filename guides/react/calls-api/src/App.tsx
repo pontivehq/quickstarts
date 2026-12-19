@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccountMenu, SignedIn, SignedOut, Signin, useAccessToken } from "@pontive/react";
+import { AccountMenu, Authenticated, Signin, Signup, useAccessToken } from "@pontive/react";
 
 // Calls your API as the signed-in user, with an access token addressed to it.
 function YourApi() {
@@ -25,16 +25,30 @@ function YourApi() {
   return <pre>Your API says: {answer}</pre>;
 }
 
+// /login and /signup are the SDK's sign-in and sign-up pages; every other
+// page is for a signed-in user, and <Authenticated> sends anyone else to /login.
 export default function App() {
+  const { pathname } = window.location;
+  if (pathname === "/login") {
+    return (
+      <main>
+        <Signin />
+      </main>
+    );
+  }
+  if (pathname === "/signup") {
+    return (
+      <main>
+        <Signup />
+      </main>
+    );
+  }
   return (
     <main>
-      <SignedOut>
-        <Signin />
-      </SignedOut>
-      <SignedIn>
+      <Authenticated>
         <AccountMenu />
         <YourApi />
-      </SignedIn>
+      </Authenticated>
     </main>
   );
 }
