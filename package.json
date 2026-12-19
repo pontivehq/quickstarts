@@ -28,7 +28,8 @@
     "test": "node --test \"scripts/*.test.mjs\""
   },
   "devDependencies": {
-    "jose": "^6.2.3"
+    "jose": "^6.2.3",
+    "playwright": "1.66.1"
   },
   "engines": {
     "node": ">=22"

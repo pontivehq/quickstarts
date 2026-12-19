@@ -79,7 +79,7 @@ export async function startMockIssuer() {
           authorization_endpoint: `${issuer}/oauth2/authorize`,
           token_endpoint: `${issuer}/oauth2/token`,
           userinfo_endpoint: `${issuer}/oauth2/userinfo`,
-          jwks_uri: `${issuer}/oauth2/jwks`,
+          jwks_uri: `${issuer}/oauth2/jwks.json`,
           end_session_endpoint: `${issuer}/oauth2/logout`,
           revocation_endpoint: `${issuer}/oauth2/revoke`,
           response_types_supported: ["code"],
@@ -91,7 +91,7 @@ export async function startMockIssuer() {
           scopes_supported: ["openid", "email", "profile", "offline_access"],
         });
       }
-      if (url.pathname === "/oauth2/jwks") return json(res, 200, { keys: [jwk] });
+      if (url.pathname === "/oauth2/jwks.json") return json(res, 200, { keys: [jwk] });
 
       if (url.pathname === "/oauth2/authorize") {
         const q = url.searchParams;

@@ -80,7 +80,7 @@
     "scaffold": ["npm create --yes vite@latest my-app -- --template react-ts --no-interactive", "cd my-app", "npm install --no-audit --no-fund"],
     "verify": ["npm run lint", "npm run build"],
     "start": "npx vite preview --port $PORT --strictPort --host 127.0.0.1",
-    "proxy": "/__pontive/oauth2/jwks",
+    "proxy": "/__pontive/oauth2/jwks.json",
     "callsApi": { "proxy": "/api/data" },
     "bundle": "dist/assets"
   }

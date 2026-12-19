@@ -12,7 +12,17 @@
 //   node scripts/check.mjs                 every guide
 //   node scripts/check.mjs nextjs express  these (express+api: its callsApi part)
 //   --list                                 print every check's name, as JSON
+//
+// With QUICKSTARTS_REPORT naming a folder, each check writes <check>.json
+// there: whether it passed, the step it failed at, and the versions its
+// project installed of what the guide names (pontive-spec 61 §9.7).
 //   --keep                                 keep the projects (printed)
+//
+// Against a real instance instead of the mock issuer (the private CI's
+// nightly check, pontive-spec 61 D10): QUICKSTARTS_REAL names a file with the
+// instance, the run's user and the guides' clients (real-issuer.mjs). Each
+// sign-in is then a real one, in a headless browser (Playwright's Chromium,
+// `npx playwright install chromium`), and an API guide's tokens are real.
 //
 // Against an SDK build not yet released, so an SDK's own CI can run the
 // guides before it releases:
@@ -29,12 +39,13 @@ import { dirname, join } from "node:path";
 import { applyEdits, envFile, withCallsApi } from "../src/runtime.js";
 import { loadGuides } from "./build.mjs";
 import { startMockIssuer, TEST_USER } from "./mock-issuer.mjs";
+import { claimsOf, loadRealIssuer } from "./real-issuer.mjs";
 
 const args = process.argv.slice(2);
 const keep = args.includes("--keep");
 const only = args.filter((a) => !a.startsWith("--"));
 
-const CLIENT_ID = "app_quickstartcheck";
+const MOCK_CLIENT_ID = "app_quickstartcheck";
 const API_IDENTIFIER = "api://quickstarts";
 
 // --- running commands ------------------------------------------------------------
@@ -173,14 +184,8 @@ async function startReferenceApi(verify) {
   };
 }
 
-async function signInGuide(base, check, issuer, callsApi) {
-  const jar = new Jar();
-  const page = async (path) => {
-    const res = await http("GET", `${base}${path}`, { headers: { ...NAVIGATE, cookie: jar.header() } });
-    jar.take(res);
-    return res;
-  };
-
+/** Signed out: the home page, and a protected page sending a page load to sign in and answering a fetch 401. */
+async function signedOutProbes(base, check, page) {
   const out = await page("/");
   expect(out.status === 200 && out.text.includes(check.signedOut), `signed out, / should say "${check.signedOut}": ${out.status} ${out.text.slice(0, 300)}`);
 
@@ -192,18 +197,39 @@ async function signInGuide(base, check, issuer, callsApi) {
     const want = check.protectedFetch ?? 401;
     expect(fetched.status === want, `signed out, a fetch of ${check.protected} should get ${want}: ${fetched.status}`);
   }
+}
 
-  // The hosted sign-in, through its redirects.
-  const login = await page(check.signIn ?? "/api/auth/login");
-  expect(login.status === 302 || login.status === 307, `sign-in should redirect: ${login.status} ${login.text.slice(0, 200)}`);
-  const authorize = new URL(login.headers.location);
-  expect(authorize.origin === issuer && authorize.pathname === "/oauth2/authorize", `sign-in should go to the issuer's authorize: ${authorize}`);
+/** The app's request to the issuer's authorize: PKCE S256, state and nonce, and for your API its resource and read scope. */
+function authorizeProbes(authorize, issuer, callsApi) {
+  expect(authorize && authorize.origin === issuer && authorize.pathname === "/oauth2/authorize", `sign-in should go to the issuer's authorize: ${authorize}`);
   const q = authorize.searchParams;
   expect(q.get("code_challenge_method") === "S256" && q.get("state") && q.get("nonce") && q.get("response_type") === "code", `authorize needs PKCE S256, state and nonce: ${authorize.search}`);
   if (callsApi) {
     expect(q.get("resource") === API_IDENTIFIER, `sign-in should name your API as the resource: ${authorize.search}`);
     expect((q.get("scope") ?? "").split(" ").includes("read"), `sign-in should ask for your API's read scope: ${q.get("scope")}`);
   }
+}
+
+/** What a signed-in page says, for this run's user. */
+function signedInText(check, user) {
+  return check.signedIn.replaceAll(TEST_USER.email, user.email);
+}
+
+async function signInGuide(base, check, issuer, callsApi) {
+  const jar = new Jar();
+  const page = async (path) => {
+    const res = await http("GET", `${base}${path}`, { headers: { ...NAVIGATE, cookie: jar.header() } });
+    jar.take(res);
+    return res;
+  };
+
+  await signedOutProbes(base, check, page);
+
+  // The hosted sign-in, through its redirects.
+  const login = await page(check.signIn ?? "/api/auth/login");
+  expect(login.status === 302 || login.status === 307, `sign-in should redirect: ${login.status} ${login.text.slice(0, 200)}`);
+  authorizeProbes(new URL(login.headers.location), issuer, callsApi);
+  const authorize = new URL(login.headers.location);
 
   const issued = await http("GET", authorize.toString());
   expect(issued.status === 302, `the issuer should send the code back: ${issued.status} ${issued.text}`);
@@ -245,7 +271,75 @@ async function signInGuide(base, check, issuer, callsApi) {
   expect(again.text.includes(check.signedOut), `signed out again, / should say "${check.signedOut}": ${again.text.slice(0, 300)}`);
 }
 
-async function spaGuide(base, check, issuer, project, callsApi) {
+/**
+ * signInGuide against a real instance: the signed-out probes as there, then
+ * in a browser the app's sign-in, the hosted page with the run's user, back
+ * signed in, and the page's own Sign out through the issuer's logout.
+ */
+async function realSignInGuide(base, check, issuer, callsApi) {
+  await signedOutProbes(base, check, (path) => http("GET", `${base}${path}`, { headers: NAVIGATE }));
+
+  const { openBrowser, signIn, textOf } = await import("./browser.mjs");
+  const { page, close } = await openBrowser();
+  const seen = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (u.origin === issuer.issuer) seen.push(u);
+  });
+  const user = issuer.user;
+  try {
+    await page.goto(`${base}${check.signIn ?? "/api/auth/login"}`);
+    await signIn(page, user, (u) => u.origin === base && !/\/callback\b/.test(u.pathname));
+    authorizeProbes(seen.find((u) => u.pathname === "/oauth2/authorize"), issuer.issuer, callsApi);
+
+    await page.goto(`${base}/`);
+    const home = await textOf(page);
+    expect(home.includes(signedInText(check, user)), `signed in, / should say "${signedInText(check, user)}": ${home.slice(0, 400)}`);
+    if (check.protected) {
+      const guarded = await page.goto(`${base}${check.protected}`);
+      const text = await textOf(page);
+      expect(guarded?.status() === 200 && text.includes(user.email), `signed in, ${check.protected}: ${guarded?.status()} ${text.slice(0, 300)}`);
+    }
+    if (callsApi) {
+      const before = callsApi.api.calls.length;
+      const shown = await page.goto(`${base}${callsApi.page}`);
+      const calls = callsApi.api.calls.slice(before);
+      const text = await textOf(page);
+      expect(calls.some((c) => c.status === 200), `signed in, ${callsApi.page} should call your API with a token for it: ${JSON.stringify(calls)}`);
+      expect(shown?.status() === 200 && text.includes("caller"), `signed in, ${callsApi.page} should show your API's answer: ${shown?.status()} ${text.slice(0, 400)}`);
+    }
+
+    // Sign out with the page's own button: through the issuer's logout, back to the home page.
+    await page.goto(`${base}/`);
+    const before = seen.length;
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await until(async () => {
+      const logout = seen.slice(before).find((u) => u.pathname === "/oauth2/logout");
+      if (!logout || new URL(page.url()).origin !== base) return null;
+      const back = logout.searchParams.get("post_logout_redirect_uri");
+      expect(back === `${base}/`, `sign-out should land on the home page: ${back}`);
+      return (await textOf(page).catch(() => "")).includes(check.signedOut) || null;
+    }, () => `signed out, back on / saying "${check.signedOut}" (at ${page.url()}, issuer: ${seen.slice(before).map((u) => u.pathname).join(", ") || "not reached"})`);
+  } finally {
+    await close();
+  }
+}
+
+/** Waits up to 30 s for probe to return a truthy value. */
+async function until(probe, describe) {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const got = await probe().catch((err) => {
+      if (err?.message?.startsWith("sign-out")) throw err;
+      return null;
+    });
+    if (got) return got;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for: ${describe()}`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+async function spaGuide(base, check, issuer, project, callsApi, clientId) {
   const page = await http("GET", `${base}/`, { headers: NAVIGATE });
   expect(page.status === 200, `/ should answer: ${page.status}`);
   // The dev and preview servers' proxy reaches the issuer.
@@ -254,8 +348,8 @@ async function spaGuide(base, check, issuer, project, callsApi) {
   // The bundle carries the client id and nothing server-only.
   const assets = join(project, check.bundle);
   const bundle = readdirSync(assets).filter((f) => f.endsWith(".js")).map((f) => readFileSync(join(assets, f), "utf8")).join("\n");
-  expect(bundle.includes(CLIENT_ID), "the bundle should carry the client id");
-  expect(!bundle.includes(issuer), "the bundle should not carry the issuer: the browser reaches it through the proxy");
+  expect(bundle.includes(clientId), "the bundle should carry the client id");
+  expect(!bundle.includes(issuer.issuer), "the bundle should not carry the issuer: the browser reaches it through the proxy");
   if (callsApi) {
     // The page signs in for your API (the bundle names it) and calls it on its own origin,
     // which the dev and preview servers pass on: without a token, your API's 401.
@@ -268,18 +362,56 @@ async function spaGuide(base, check, issuer, project, callsApi) {
       `${callsApi.proxy} should reach your API through the dev server: ${reached.status} ${JSON.stringify(calls)}`,
     );
   }
+  if (issuer.user) await realSpaSignIn(base, issuer, callsApi);
 }
 
-async function apiGuide(base, guide, mint) {
+/**
+ * A single-page app against a real instance, in a browser: <Authenticated>
+ * sends a signed-out visitor to /login, where the app's own sign-in widget
+ * signs the run's user in; back on /, the account menu names them (and with
+ * your API, the page shows its answer); its Sign out returns to /login.
+ */
+async function realSpaSignIn(base, issuer, callsApi) {
+  const { openBrowser, signIn, textOf } = await import("./browser.mjs");
+  const { page, close } = await openBrowser();
+  const user = issuer.user;
+  try {
+    await page.goto(`${base}/`);
+    await page.waitForURL((u) => u.pathname === "/login", { timeout: 30_000 });
+    const before = callsApi?.api.calls.length ?? 0;
+    await signIn(page, user, (u) => u.origin === base && u.pathname !== "/login");
+    await page.locator("[data-pont-account-menu-user][data-place=trigger]").filter({ hasText: user.email }).waitFor({ timeout: 30_000 });
+    if (callsApi) {
+      await page.getByText("caller", { exact: false }).first().waitFor({ timeout: 30_000 }).catch(() => {});
+      const calls = callsApi.api.calls.slice(before);
+      const text = await textOf(page);
+      expect(calls.some((c) => c.status === 200), `signed in, the page should call your API with a token for it: ${JSON.stringify(calls)}`);
+      expect(text.includes("caller"), `signed in, the page should show your API's answer: ${text.slice(0, 400)}`);
+    }
+
+    await page.locator("[data-pont-account-menu-user][data-place=trigger]").click();
+    await page.getByText("Sign out", { exact: true }).click();
+    await page.getByLabel("Email", { exact: true }).waitFor({ timeout: 30_000 });
+    expect(new URL(page.url()).origin === base, `signed out, back on the app's sign-in: ${page.url()}`);
+  } finally {
+    await close();
+  }
+}
+
+async function apiGuide(base, guide, mint, elsewhere) {
   const route = `${base}${guide.api.route}`;
+  // A scope the API has that isn't the one the guide's route needs.
+  const otherScope = guide.api.scope === "write" ? "read" : "write";
   const none = await http("GET", route);
   expect(none.status === 401 && /^Bearer/i.test(String(none.headers["www-authenticate"] ?? "")), `no token: 401 with a Bearer challenge, got ${none.status} ${none.headers["www-authenticate"]}`);
-  const wrongAudience = await http("GET", route, { headers: { authorization: `Bearer ${await mint({ aud: "api://elsewhere", scope: guide.api.scope })}` } });
+  const wrongAudience = await http("GET", route, { headers: { authorization: `Bearer ${await mint({ aud: elsewhere, scope: guide.api.scope })}` } });
   expect(wrongAudience.status === 401, `a token for another API: 401, got ${wrongAudience.status}`);
-  const noScope = await http("GET", route, { headers: { authorization: `Bearer ${await mint({ aud: API_IDENTIFIER, scope: "other" })}` } });
+  const noScope = await http("GET", route, { headers: { authorization: `Bearer ${await mint({ aud: API_IDENTIFIER, scope: otherScope })}` } });
   expect(noScope.status === 403 && /insufficient_scope/.test(String(noScope.headers["www-authenticate"] ?? "") + noScope.text), `a token without ${guide.api.scope}: 403 insufficient_scope, got ${noScope.status} ${noScope.text.slice(0, 200)}`);
-  const good = await http("GET", route, { headers: { authorization: `Bearer ${await mint({ aud: API_IDENTIFIER, scope: guide.api.scope })}` } });
-  expect(good.status === 200 && good.text.includes(TEST_USER.sub), `a good token: 200 naming the caller, got ${good.status} ${good.text.slice(0, 200)}`);
+  const token = await mint({ aud: API_IDENTIFIER, scope: guide.api.scope });
+  const good = await http("GET", route, { headers: { authorization: `Bearer ${token}` } });
+  const { sub } = claimsOf(token);
+  expect(good.status === 200 && good.text.includes(sub), `a good token: 200 naming the caller ${sub}, got ${good.status} ${good.text.slice(0, 200)}`);
 }
 
 // --- one guide -------------------------------------------------------------------
@@ -290,7 +422,12 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
   const project = join(work, guide.scaffold.dir);
   const env = { ...process.env, CI: "1", npm_config_yes: "true", NEXT_TELEMETRY_DISABLED: "1", PONTIVE_KEYLESS: "0" };
   for (const name of Object.keys(env)) if (name.startsWith("PONTIVE_") && name !== "PONTIVE_KEYLESS") delete env[name];
-  const step = (label) => process.stdout.write(`  ${label}\n`);
+  // The step the check is at, for a failure's report.
+  let at = "scaffold";
+  const step = (label) => {
+    at = label;
+    process.stdout.write(`  ${label}\n`);
+  };
 
   try {
     step("scaffold");
@@ -304,10 +441,12 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
     }
 
     step("apply");
+    // A real instance's app for the guide; a +api check signs in with its guide's app.
+    const client = issuer.client?.(id.replace(/\+api$/, "")) ?? { clientId: MOCK_CLIENT_ID };
     const values = {
       PONTIVE_ISSUER: issuer.issuer,
-      PONTIVE_CLIENT_ID: CLIENT_ID,
-      PONTIVE_CLIENT_SECRET: randomBytes(24).toString("base64url"),
+      PONTIVE_CLIENT_ID: client.clientId,
+      PONTIVE_CLIENT_SECRET: client.clientSecret ?? randomBytes(24).toString("base64url"),
       PONTIVE_SESSION_SECRET: randomBytes(32).toString("base64url"),
       PONTIVE_API_IDENTIFIER: API_IDENTIFIER,
       API_URL: api.url,
@@ -333,8 +472,11 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
     const app = await start(withVenv(guide)(check.start.replaceAll("$PORT", String(port))), project, { ...env, PORT: String(port) }, port);
     try {
       const base = `http://127.0.0.1:${port}`;
-      if (guide.job === "api") await apiGuide(base, guide, issuer.mint);
-      else if (guide.app.type === "spa") await spaGuide(base, check, issuer.issuer, project, callsApi ? { proxy: check.callsApi.proxy, api } : null);
+      const real = Boolean(issuer.user);
+      at = guide.job === "api" ? "calling the API" : real ? "signing in for real" : "signing in";
+      if (guide.job === "api") await apiGuide(base, guide, issuer.mintFor?.(id) ?? issuer.mint, issuer.elsewhere ?? "api://elsewhere");
+      else if (guide.app.type === "spa") await spaGuide(base, check, issuer, project, callsApi ? { proxy: check.callsApi.proxy, api } : null, client.clientId);
+      else if (real) await realSignInGuide(base, check, issuer, callsApi ? { page: check.callsApi.page, api } : null);
       else await signInGuide(base, check, issuer.issuer, callsApi ? { page: check.callsApi.page, api } : null);
     } catch (err) {
       err.message += `\n--- the app's output ---\n${app.output().slice(-3000)}`;
@@ -342,12 +484,54 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
     } finally {
       app.stop();
     }
+    const versions = versionsOf(project, guide);
     if (!keep) rmSync(work, { recursive: true, force: true });
     else step(`kept ${project}`);
+    return versions;
   } catch (err) {
-    step(`project kept for a look: ${project}`);
+    err.step = at;
+    err.versions = versionsOf(project, guide);
+    process.stdout.write(`  project kept for a look: ${project}\n`);
     throw err;
   }
+}
+
+/**
+ * The versions the project installed of what it depends on directly: the
+ * framework, the SDK and their peers (npm: package.json's; Python: what the
+ * guide's install names; Go: go.mod's direct requires). Empty if the check
+ * got no further than its scaffold.
+ */
+function versionsOf(project, guide) {
+  const out = {};
+  try {
+    if (guide.language === "python") {
+      const named = guide.install.join(" ").toLowerCase();
+      const lib = join(project, ".venv", "lib");
+      for (const py of readdirSync(lib)) {
+        for (const entry of readdirSync(join(lib, py, "site-packages"))) {
+          const m = /^(.+)-([^-]+)\.dist-info$/.exec(entry);
+          const name = m?.[1].toLowerCase().replaceAll("_", "-");
+          if (name && name !== "pip" && named.includes(name)) out[m[1]] = m[2];
+        }
+      }
+    } else if (guide.language === "go") {
+      const mod = readFileSync(join(project, "go.mod"), "utf8");
+      for (const m of mod.matchAll(/^\s*(?:require\s+)?([\w./-]+\.[\w./-]+)\s+(v\S+)(?!.*\/\/ indirect)/gm)) out[m[1]] = m[2];
+    } else {
+      const pkg = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+      for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
+        try {
+          out[name] = JSON.parse(readFileSync(join(project, "node_modules", name, "package.json"), "utf8")).version;
+        } catch {
+          out[name] = pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
+        }
+      }
+    }
+  } catch {
+    // Not installed yet.
+  }
+  return out;
 }
 
 /** The command that swaps the released SDK for a local build, or null. */
@@ -398,18 +582,26 @@ if (all.length === 0) {
   process.exit(2);
 }
 
-const issuer = await startMockIssuer();
+const issuer = process.env.QUICKSTARTS_REAL ? await loadRealIssuer(process.env.QUICKSTARTS_REAL) : await startMockIssuer();
 const api = await startReferenceApi(issuer.verify);
 const failed = [];
+const reports = process.env.QUICKSTARTS_REPORT;
 for (const g of all) {
   const started = Date.now();
   console.log(`${g.id}`);
+  let report;
   try {
-    await checkGuide(g, issuer, api);
+    const versions = await checkGuide(g, issuer, api);
     console.log(`  passed in ${Math.round((Date.now() - started) / 1000)}s`);
+    report = { check: g.id, passed: true, versions };
   } catch (err) {
     failed.push(g.id);
     console.log(`  FAILED: ${err.message}`);
+    report = { check: g.id, passed: false, step: err.step ?? null, error: err.message.split("\n--- the app's output ---")[0].slice(0, 2000), versions: err.versions ?? {} };
+  }
+  if (reports) {
+    mkdirSync(reports, { recursive: true });
+    writeFileSync(join(reports, `${g.id.replace("+", "-")}.json`), `${JSON.stringify({ ...report, seconds: Math.round((Date.now() - started) / 1000) }, null, 2)}\n`);
   }
 }
 await api.close();
