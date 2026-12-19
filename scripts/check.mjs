@@ -441,8 +441,8 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
     }
 
     step("apply");
-    // A real instance's app for the guide; a +api check signs in with its guide's app.
-    const client = issuer.client?.(id.replace(/\+api$/, "")) ?? { clientId: MOCK_CLIENT_ID };
+    // A real instance's app for a sign-in guide (a +api check signs in with its guide's); an API guide has none.
+    const client = (guide.job !== "api" && issuer.client?.(id.replace(/\+api$/, ""))) || { clientId: MOCK_CLIENT_ID };
     const values = {
       PONTIVE_ISSUER: issuer.issuer,
       PONTIVE_CLIENT_ID: client.clientId,
