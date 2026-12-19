@@ -92,10 +92,12 @@ test("withCallsApi puts the API's steps in place of the guide's, and adds its va
 test("every callsApi part signs in for the API from its identifier and calls API_URL", () => {
   for (const { guide } of loadGuides()) {
     if (!guide.callsApi) continue;
-    assert.deepEqual(guide.callsApi.variables, ["PONTIVE_API_IDENTIFIER", "API_URL"], guide.id);
+    // Nuxt's runtime config reads the address as NUXT_API_URL (apiUrl).
+    const url = guide.id === "nuxt" ? "NUXT_API_URL" : "API_URL";
+    assert.deepEqual(guide.callsApi.variables, ["PONTIVE_API_IDENTIFIER", url], guide.id);
     const text = guide.callsApi.steps.map((s) => s.content ?? s.edits.map((e) => e.replace).join("\n")).join("\n");
     assert.match(text, /PONTIVE_API_IDENTIFIER/, guide.id);
-    assert.match(text, /API_URL/, guide.id);
+    assert.match(text, new RegExp(url), guide.id);
     assert.match(text, /Bearer/, guide.id);
   }
 });

@@ -29,7 +29,7 @@
 //   QUICKSTARTS_NPM_TARBALLS=dir   the @pontive/* tarballs in dir (npm pack)
 //   QUICKSTARTS_PYTHON_WHEEL=file  this pontive wheel
 //   QUICKSTARTS_GO_SDK=dir         this checkout of pontive-go
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, request as httpRequest } from "node:http";
@@ -438,7 +438,7 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
     step("scaffold");
     await sh((check.scaffold ?? guide.scaffold.commands).join(" && "), work, env);
     step("install");
-    await sh(guide.install.map(withVenv(guide)).join(" && "), project, env);
+    await sh(guide.install.map(withVenv(guide)).map(localInstall).join(" && "), project, env);
     const local = localSdk(guide, project);
     if (local) {
       step(`local SDK: ${local}`);
@@ -455,6 +455,7 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
       PONTIVE_SESSION_SECRET: randomBytes(32).toString("base64url"),
       PONTIVE_API_IDENTIFIER: API_IDENTIFIER,
       API_URL: api.url,
+      NUXT_API_URL: api.url,
     };
     writeFileSync(join(project, guide.env.file), envFile(guide, values));
     for (const s of guide.steps) {
@@ -539,6 +540,40 @@ function versionsOf(project, guide) {
   return out;
 }
 
+/** Each tarball in QUICKSTARTS_NPM_TARBALLS by the package it holds (pontive-nextjs-1.2.3.tgz is @pontive/nextjs). */
+function npmTarballs() {
+  const dir = process.env.QUICKSTARTS_NPM_TARBALLS;
+  if (!dir) return new Map();
+  return new Map(
+    readdirSync(dir)
+      .filter((f) => f.endsWith(".tgz"))
+      .map((f) => [`@pontive/${f.replace(/^pontive-/, "").replace(/-\d+\.\d+\.\d+.*\.tgz$/, "")}`, join(dir, f)]),
+  );
+}
+
+/**
+ * An install command with each @pontive package npm does not have yet taken
+ * from its local build, so a guide can be checked before its SDK's first
+ * release. One npm has is installed from it, and swapped after (`localSdk`).
+ */
+function localInstall(command) {
+  const tarballs = npmTarballs();
+  if (tarballs.size === 0 || !/^npm (install|i) /.test(command)) return command;
+  return command.replace(/@pontive\/[a-z0-9-]+/g, (name) =>
+    tarballs.has(name) && !published(name) ? JSON.stringify(tarballs.get(name)) : name,
+  );
+}
+
+/** Whether npm has the package. */
+function published(name) {
+  try {
+    execFileSync("npm", ["view", name, "name"], { stdio: "pipe" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The command that swaps the released SDK for a local build, or null. */
 function localSdk(guide, project) {
   const { QUICKSTARTS_NPM_TARBALLS: npm, QUICKSTARTS_PYTHON_WHEEL: wheel, QUICKSTARTS_GO_SDK: go } = process.env;
@@ -550,12 +585,7 @@ function localSdk(guide, project) {
   const manifest = join(project, "package.json");
   const pkg = JSON.parse(readFileSync(manifest, "utf8"));
   if (!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((n) => n.startsWith("@pontive/"))) return null;
-  // Each tarball by the package it holds (pontive-nextjs-1.2.3.tgz is @pontive/nextjs).
-  const tarballs = new Map(
-    readdirSync(npm)
-      .filter((f) => f.endsWith(".tgz"))
-      .map((f) => [`@pontive/${f.replace(/^pontive-/, "").replace(/-\d+\.\d+\.\d+.*\.tgz$/, "")}`, join(npm, f)]),
-  );
+  const tarballs = npmTarballs();
   // The guide's own packages from the build, and through overrides their
   // @pontive dependencies too, without adding any the guide doesn't install.
   // npm refuses an override that differs from a direct dependency, so the

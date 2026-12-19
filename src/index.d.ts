@@ -15,7 +15,8 @@ export type GuideLanguage = "typescript" | "javascript" | "python" | "go";
  * The variables a guide's env file holds. The dashboard fills them in; none of
  * them is ever in a browser bundle but the client id. `PONTIVE_API_IDENTIFIER`
  * is the developer's registered API (`api://acme`); `API_URL` is where that API
- * answers, `http://localhost:` and its guide's `api.port`.
+ * answers, `http://localhost:` and its guide's `api.port`. `NUXT_API_URL` is
+ * the same address under the name Nuxt's runtime config reads (`apiUrl`).
  */
 export type GuideVariable =
   | "PONTIVE_ISSUER"
@@ -23,7 +24,8 @@ export type GuideVariable =
   | "PONTIVE_CLIENT_SECRET"
   | "PONTIVE_SESSION_SECRET"
   | "PONTIVE_API_IDENTIFIER"
-  | "API_URL";
+  | "API_URL"
+  | "NUXT_API_URL";
 
 /** One exact change to a file the framework's scaffold wrote: `find` occurs in it once and becomes `replace`. */
 export interface GuideEdit {

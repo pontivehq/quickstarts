@@ -1,0 +1,113 @@
+{
+  "id": "nuxt",
+  "name": "Nuxt",
+  "job": "sign-in",
+  "group": "full-stack",
+  "language": "typescript",
+  "app": {
+    "type": "web",
+    "port": 3000,
+    "redirectPaths": [
+      "/api/auth/callback"
+    ],
+    "postLogoutPaths": [
+      "/"
+    ]
+  },
+  "scaffold": {
+    "commands": [
+      "npm create nuxt@latest my-app -- --template minimal --packageManager npm",
+      "cd my-app"
+    ],
+    "dir": "my-app"
+  },
+  "install": [
+    "npm install @pontive/nuxt"
+  ],
+  "env": {
+    "file": ".env",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_CLIENT_ID",
+      "PONTIVE_CLIENT_SECRET",
+      "PONTIVE_SESSION_SECRET"
+    ],
+    "note": "Read by Nuxt's server only: the browser gets who is signed in, never a token or a secret."
+  },
+  "steps": [
+    {
+      "path": "nuxt.config.ts",
+      "action": "edit",
+      "title": "Add the Pontive module",
+      "language": "typescript",
+      "edits": [
+        {
+          "find": "  devtools: { enabled: true }\n",
+          "replace": "  devtools: { enabled: true },\n  modules: ['@pontive/nuxt'],\n"
+        }
+      ]
+    },
+    {
+      "path": "app/app.vue",
+      "action": "replace",
+      "title": "Show who is signed in, with sign-in and sign-out",
+      "language": "vue"
+    }
+  ],
+  "callsApi": {
+    "variables": [
+      "PONTIVE_API_IDENTIFIER",
+      "NUXT_API_URL"
+    ],
+    "steps": [
+      {
+        "path": "nuxt.config.ts",
+        "action": "edit",
+        "title": "Add the Pontive module, signing in for your API too",
+        "language": "typescript",
+        "edits": [
+          {
+            "find": "  devtools: { enabled: true }\n",
+            "replace": "  devtools: { enabled: true },\n  modules: ['@pontive/nuxt'],\n  // Sign-in also asks for your API's read scope, so the session's access\n  // token is addressed to your API (PONTIVE_API_IDENTIFIER).\n  pontive: {\n    api: { scopes: ['read'] },\n  },\n  runtimeConfig: {\n    // Where your API answers, on the server only: NUXT_API_URL.\n    apiUrl: '',\n  },\n"
+          }
+        ]
+      },
+      {
+        "path": "server/api/data.get.ts",
+        "action": "create",
+        "title": "Call your API as the signed-in user, from the server",
+        "language": "typescript"
+      },
+      {
+        "path": "app/app.vue",
+        "action": "replace",
+        "title": "Show who is signed in, and your API's answer",
+        "language": "vue"
+      }
+    ]
+  },
+  "run": {
+    "commands": [
+      "npm run dev"
+    ],
+    "url": "http://localhost:3000"
+  },
+  "check": {
+    "callsApi": {
+      "page": "/"
+    },
+    "scaffold": [
+      "npx --yes create-nuxt@latest my-app --template minimal --packageManager npm --no-gitInit --no-install --modules=",
+      "cd my-app",
+      "npm install --no-audit --no-fund",
+      "npm install --no-audit --no-fund --save-dev typescript vue-tsc"
+    ],
+    "verify": [
+      "npx nuxt typecheck",
+      "npm run build"
+    ],
+    "start": "npx nuxt preview --port $PORT --host 127.0.0.1",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com"
+  }
+}

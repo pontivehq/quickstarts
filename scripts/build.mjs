@@ -18,6 +18,7 @@ const VARIABLES = [
   "PONTIVE_SESSION_SECRET",
   "PONTIVE_API_IDENTIFIER",
   "API_URL",
+  "NUXT_API_URL",
 ];
 /** What only a server may hold: never in a front-end guide. */
 const SERVER_ONLY = ["PONTIVE_CLIENT_SECRET", "PONTIVE_SESSION_SECRET"];
