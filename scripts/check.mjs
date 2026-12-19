@@ -276,10 +276,10 @@ async function signInGuide(base, check, issuer, callsApi) {
  * in a browser the app's sign-in, the hosted page with the run's user, back
  * signed in, and the page's own Sign out through the issuer's logout.
  */
-async function realSignInGuide(base, check, issuer, callsApi) {
+async function realSignInGuide(base, check, issuer, callsApi, shot) {
   await signedOutProbes(base, check, (path) => http("GET", `${base}${path}`, { headers: NAVIGATE }));
 
-  const { openBrowser, signIn, textOf } = await import("./browser.mjs");
+  const { describePage, openBrowser, signIn, textOf, textWith } = await import("./browser.mjs");
   const { page, close } = await openBrowser();
   const seen = [];
   page.on("request", (r) => {
@@ -289,22 +289,22 @@ async function realSignInGuide(base, check, issuer, callsApi) {
   const user = issuer.user;
   try {
     await page.goto(`${base}${check.signIn ?? "/api/auth/login"}`);
-    await signIn(page, user, (u) => u.origin === base && !/\/callback\b/.test(u.pathname));
+    await signIn(page, user, (u) => u.origin === base && !/\/callback\b/.test(u.pathname), shot);
     authorizeProbes(seen.find((u) => u.pathname === "/oauth2/authorize"), issuer.issuer, callsApi);
 
     await page.goto(`${base}/`);
-    const home = await textOf(page);
+    const home = await textWith(page, signedInText(check, user));
     expect(home.includes(signedInText(check, user)), `signed in, / should say "${signedInText(check, user)}": ${home.slice(0, 400)}`);
     if (check.protected) {
       const guarded = await page.goto(`${base}${check.protected}`);
-      const text = await textOf(page);
+      const text = await textWith(page, user.email);
       expect(guarded?.status() === 200 && text.includes(user.email), `signed in, ${check.protected}: ${guarded?.status()} ${text.slice(0, 300)}`);
     }
     if (callsApi) {
       const before = callsApi.api.calls.length;
       const shown = await page.goto(`${base}${callsApi.page}`);
+      const text = await textWith(page, "caller");
       const calls = callsApi.api.calls.slice(before);
-      const text = await textOf(page);
       expect(calls.some((c) => c.status === 200), `signed in, ${callsApi.page} should call your API with a token for it: ${JSON.stringify(calls)}`);
       expect(shown?.status() === 200 && text.includes("caller"), `signed in, ${callsApi.page} should show your API's answer: ${shown?.status()} ${text.slice(0, 400)}`);
     }
@@ -320,6 +320,9 @@ async function realSignInGuide(base, check, issuer, callsApi) {
       expect(back === `${base}/`, `sign-out should land on the home page: ${back}`);
       return (await textOf(page).catch(() => "")).includes(check.signedOut) || null;
     }, () => `signed out, back on / saying "${check.signedOut}" (at ${page.url()}, issuer: ${seen.slice(before).map((u) => u.pathname).join(", ") || "not reached"})`);
+  } catch (err) {
+    if (!err.message.includes(" at http")) err.message += ` ${await describePage(page, shot)}`;
+    throw err;
   } finally {
     await close();
   }
@@ -339,7 +342,7 @@ async function until(probe, describe) {
   }
 }
 
-async function spaGuide(base, check, issuer, project, callsApi, clientId) {
+async function spaGuide(base, check, issuer, project, callsApi, clientId, shot) {
   const page = await http("GET", `${base}/`, { headers: NAVIGATE });
   expect(page.status === 200, `/ should answer: ${page.status}`);
   // The dev and preview servers' proxy reaches the issuer.
@@ -362,7 +365,7 @@ async function spaGuide(base, check, issuer, project, callsApi, clientId) {
       `${callsApi.proxy} should reach your API through the dev server: ${reached.status} ${JSON.stringify(calls)}`,
     );
   }
-  if (issuer.user) await realSpaSignIn(base, issuer, callsApi);
+  if (issuer.user) await realSpaSignIn(base, issuer, callsApi, shot);
 }
 
 /**
@@ -371,20 +374,19 @@ async function spaGuide(base, check, issuer, project, callsApi, clientId) {
  * signs the run's user in; back on /, the account menu names them (and with
  * your API, the page shows its answer); its Sign out returns to /login.
  */
-async function realSpaSignIn(base, issuer, callsApi) {
-  const { openBrowser, signIn, textOf } = await import("./browser.mjs");
+async function realSpaSignIn(base, issuer, callsApi, shot) {
+  const { describePage, openBrowser, signIn, textWith } = await import("./browser.mjs");
   const { page, close } = await openBrowser();
   const user = issuer.user;
   try {
     await page.goto(`${base}/`);
     await page.waitForURL((u) => u.pathname === "/login", { timeout: 30_000 });
     const before = callsApi?.api.calls.length ?? 0;
-    await signIn(page, user, (u) => u.origin === base && u.pathname !== "/login");
+    await signIn(page, user, (u) => u.origin === base && u.pathname !== "/login", shot);
     await page.locator("[data-pont-account-menu-user][data-place=trigger]").filter({ hasText: user.email }).waitFor({ timeout: 30_000 });
     if (callsApi) {
-      await page.getByText("caller", { exact: false }).first().waitFor({ timeout: 30_000 }).catch(() => {});
+      const text = await textWith(page, "caller");
       const calls = callsApi.api.calls.slice(before);
-      const text = await textOf(page);
       expect(calls.some((c) => c.status === 200), `signed in, the page should call your API with a token for it: ${JSON.stringify(calls)}`);
       expect(text.includes("caller"), `signed in, the page should show your API's answer: ${text.slice(0, 400)}`);
     }
@@ -393,6 +395,9 @@ async function realSpaSignIn(base, issuer, callsApi) {
     await page.getByText("Sign out", { exact: true }).click();
     await page.getByLabel("Email", { exact: true }).waitFor({ timeout: 30_000 });
     expect(new URL(page.url()).origin === base, `signed out, back on the app's sign-in: ${page.url()}`);
+  } catch (err) {
+    if (!err.message.includes(" at http")) err.message += ` ${await describePage(page, shot)}`;
+    throw err;
   } finally {
     await close();
   }
@@ -475,8 +480,8 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
       const real = Boolean(issuer.user);
       at = guide.job === "api" ? "calling the API" : real ? "signing in for real" : "signing in";
       if (guide.job === "api") await apiGuide(base, guide, issuer.mintFor?.(id) ?? issuer.mint, issuer.elsewhere ?? "api://elsewhere");
-      else if (guide.app.type === "spa") await spaGuide(base, check, issuer, project, callsApi ? { proxy: check.callsApi.proxy, api } : null, client.clientId);
-      else if (real) await realSignInGuide(base, check, issuer, callsApi ? { page: check.callsApi.page, api } : null);
+      else if (guide.app.type === "spa") await spaGuide(base, check, issuer, project, callsApi ? { proxy: check.callsApi.proxy, api } : null, client.clientId, id.replace("+", "-"));
+      else if (real) await realSignInGuide(base, check, issuer, callsApi ? { page: check.callsApi.page, api } : null, id.replace("+", "-"));
       else await signInGuide(base, check, issuer.issuer, callsApi ? { page: check.callsApi.page, api } : null);
     } catch (err) {
       err.message += `\n--- the app's output ---\n${app.output().slice(-3000)}`;
