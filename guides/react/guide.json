@@ -18,7 +18,7 @@
   "env": {
     "file": ".env.local",
     "variables": ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID"],
-    "note": "The dev server proxies /__pontive to the issuer; the browser gets the client id alone."
+    "note": "The dev server proxies /__pontive to the issuer; the browser gets only what is public: the client id, and your API's identifier when the app calls one."
   },
   "steps": [
     {
