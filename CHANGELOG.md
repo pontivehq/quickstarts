@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.6](https://github.com/pontivehq/quickstarts/compare/v0.0.5...v0.0.6) (2026-12-19)
+
+
+### Bug Fixes
+
+* **tanstack-start:** the keys go in .env.local ([c7b3dd5](https://github.com/pontivehq/quickstarts/commit/c7b3dd57a5d2082b75a6061c51bce8d30e5da2e1))
+
 ## [0.0.5](https://github.com/pontivehq/quickstarts/compare/v0.0.4...v0.0.5) (2026-12-19)
 
 
