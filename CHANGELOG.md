@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.7](https://github.com/pontivehq/quickstarts/compare/v0.0.6...v0.0.7) (2026-12-19)
+
+
+### Features
+
+* the React Router guide ([93a5f38](https://github.com/pontivehq/quickstarts/commit/93a5f38d6d671ac617103a72c1d11d76e8e977af))
+
 ## [0.0.6](https://github.com/pontivehq/quickstarts/compare/v0.0.5...v0.0.6) (2026-12-19)
 
 
