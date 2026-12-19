@@ -10,6 +10,10 @@ Every guide is checked on every change and every day: the framework's own scaffo
 | --- | --- | --- |
 | `nextjs` | Next.js | Signs people in, on the server |
 | `react` | React on Vite | Signs people in, in the browser |
+| `vue` | Vue on Vite | Signs people in, in the browser |
+| `nuxt` | Nuxt | Signs people in, on the server |
+| `tanstack-start` | TanStack Start | Signs people in, on the server |
+| `react-router` | React Router (framework mode) | Signs people in, on the server |
 | `express` | Express | Signs people in, on the server |
 | `express-api` | Express | Accepts your app's access tokens |
 | `fastapi` | FastAPI | Signs people in, on the server |
