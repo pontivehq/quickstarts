@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.3](https://github.com/pontivehq/quickstarts/compare/v0.0.2...v0.0.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **react:** the React guide signs in on /login and up on /signup, with PontiveProvider ([bcb01ae](https://github.com/pontivehq/quickstarts/commit/bcb01ae4951a468b1fe1f0d882119ade126dc174))
+
 ## [0.0.2](https://github.com/pontivehq/quickstarts/compare/v0.0.1...v0.0.2) (2026-12-18)
 
 
