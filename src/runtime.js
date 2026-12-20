@@ -28,6 +28,7 @@ export function withCallsApi(guide) {
 export function envFile(guide, values) {
   if (guide.env.format === "plist") return plist(guide.env.variables, values);
   if (guide.env.format === "android-resources") return androidResources(guide.env.variables, values);
+  if (guide.env.format === "dart-define") return dartDefines(guide.env.variables, values);
   return guide.env.variables.map((name) => `${name}=${values[name] ?? ""}`).join("\n") + "\n";
 }
 
@@ -78,9 +79,15 @@ function androidResources(variables, values) {
   return ['<?xml version="1.0" encoding="utf-8"?>', "<resources>", ...entries, "</resources>", ""].join("\n");
 }
 
+/** The values `flutter run --dart-define-from-file` builds in, which Pontive.fromEnvironment reads. */
+function dartDefines(variables, values) {
+  return `${JSON.stringify(Object.fromEntries(variables.map((name) => [name, values[name] ?? ""])), null, 2)}\n`;
+}
+
 export function nativeRedirectUri(app, appId) {
-  // Android matches a scheme case-sensitively, and a browser sends it in lowercase.
-  const scheme = app.platform === "android" ? appId.toLowerCase() : appId;
+  // Android matches a scheme case-sensitively, and a browser sends it in lowercase:
+  // a Flutter app's one redirect is its iOS bundle ID lowercased (pontive-spec 64 D13).
+  const scheme = app.platform === "ios" ? appId : appId.toLowerCase();
   return `${scheme}://${app.callbackHost}`;
 }
 
@@ -95,4 +102,49 @@ export function withPackageName(guide, packageName) {
     ...(step.content === undefined ? {} : { content: step.content.replaceAll(`package ${example}`, `package ${packageName}`) }),
   });
   return { ...guide, app: { ...guide.app, packageName }, steps: guide.steps.map(swap) };
+}
+
+// Dart's reserved words, which a package (a project's) name cannot be.
+const DART_RESERVED = new Set(
+  "abstract as assert async await base break case catch class const continue covariant default deferred do dynamic else enum export extends extension external factory false final finally for function get hide if implements import in interface is late library mixin new null of on operator part required rethrow return sealed set show static super switch sync this throw true try type typedef var void when while with yield".split(
+    " ",
+  ),
+);
+
+/**
+ * The `flutter create` arguments that give an app this iOS bundle ID: Flutter
+ * makes it from `--org` and the project's name in camel case, so
+ * `com.acme.myApp` is `--org com.acme` and `my_app`. Undefined when no project
+ * name gives it.
+ */
+function flutterProject(bundleId) {
+  const parts = bundleId.split(".");
+  if (parts.length < 2) return undefined;
+  const last = parts.pop();
+  const name = last.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+  const camel = name.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
+  if (camel !== last || !/^[a-z][a-z0-9_]*$/.test(name) || DART_RESERVED.has(name)) return undefined;
+  return { org: parts.join("."), name };
+}
+
+export function withBundleId(guide, bundleId) {
+  const app = guide.app;
+  if (app?.type !== "native" || app.platform !== "flutter" || bundleId === app.bundleId) return guide;
+  const fromScheme = `"${app.bundleId.toLowerCase()}"`;
+  const toScheme = `"${bundleId.toLowerCase()}"`;
+  const steps = guide.steps.map((step) =>
+    step.edits ? { ...step, edits: step.edits.map((e) => ({ ...e, replace: e.replace.replaceAll(fromScheme, toScheme) })) } : step,
+  );
+  const from = flutterProject(app.bundleId);
+  const to = flutterProject(bundleId);
+  const scaffold =
+    from && to
+      ? {
+          commands: guide.scaffold.commands.map((c) =>
+            c.replace(`--org ${from.org} `, `--org ${to.org} `).replace(new RegExp(` ${from.name}$`), ` ${to.name}`),
+          ),
+          dir: guide.scaffold.dir === from.name ? to.name : guide.scaffold.dir,
+        }
+      : guide.scaffold;
+  return { ...guide, app: { ...app, bundleId }, scaffold, steps };
 }

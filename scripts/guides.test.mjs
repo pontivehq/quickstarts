@@ -6,7 +6,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { applyEdits, envFile, nativeRedirectUri, withCallsApi, withPackageName } from "../src/runtime.js";
+import { applyEdits, envFile, nativeRedirectUri, withBundleId, withCallsApi, withPackageName } from "../src/runtime.js";
 import { loadGuides } from "./build.mjs";
 
 const guidesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "guides");
@@ -25,7 +25,7 @@ test("a web sign-in guide lands back on its home page after sign-out", () => {
 });
 
 test("a native guide is done in its IDE, and its settings hold no secret", () => {
-  const natives = loadGuides().filter(({ guide }) => guide.app?.type === "native");
+  const natives = loadGuides().filter(({ guide }) => guide.app?.type === "native" && guide.app.platform !== "flutter");
   assert.deepEqual(natives.map(({ guide }) => guide.app.platform).sort(), ["android", "ios"]);
   for (const { guide, check } of natives) {
     assert.equal(guide.env.format, { ios: "plist", android: "android-resources" }[guide.app.platform], guide.id);
@@ -171,4 +171,46 @@ test("every callsApi part signs in for the API from its identifier and calls API
     assert.match(text, new RegExp(url), guide.id);
     assert.match(text, /Bearer/, guide.id);
   }
+});
+
+test("the Flutter guide is done in a terminal, its settings in pontive.json, and sets the Android scheme", () => {
+  const { guide } = loadGuides().find(({ id }) => id === "flutter");
+  assert.equal(guide.ide, undefined);
+  assert.deepEqual(guide.scaffold, { commands: ["flutter create --org com.example --platforms ios,android my_app"], dir: "my_app" });
+  assert.deepEqual(guide.install, ["flutter pub add pontive_flutter"]);
+  assert.deepEqual(guide.run.commands, ["flutter run --dart-define-from-file=pontive.json"]);
+  assert.deepEqual(guide.env.variables, ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"]);
+  const gradle = guide.steps.find((s) => s.path === "android/app/build.gradle.kts");
+  assert.match(gradle.edits.map((e) => e.replace).join(""), /manifestPlaceholders\["pontiveRedirectScheme"\] = "com\.example\.myapp"/);
+});
+
+test("envFile writes a dart-define env as the JSON flutter run reads", () => {
+  const guide = { env: { format: "dart-define", variables: ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"] } };
+  const text = envFile(guide, { PONTIVE_ISSUER: "https://a.example", PONTIVE_CLIENT_ID: 'app_"1' });
+  assert.deepEqual(JSON.parse(text), { PONTIVE_ISSUER: "https://a.example", PONTIVE_CLIENT_ID: 'app_"1', PONTIVE_REDIRECT_URI: "" });
+  assert.ok(text.endsWith("}\n"));
+});
+
+test("nativeRedirectUri lowercases a Flutter app's bundle ID (pontive-spec 64 D13)", () => {
+  assert.equal(nativeRedirectUri({ type: "native", platform: "flutter", callbackHost: "auth" }, "com.acme.myApp"), "com.acme.myapp://auth");
+});
+
+test("withBundleId makes the Flutter project and its redirect scheme for the app's bundle ID", () => {
+  const { guide } = loadGuides().find(({ id }) => id === "flutter");
+  const mine = withBundleId(guide, "com.acme.shopFront");
+  assert.equal(mine.app.bundleId, "com.acme.shopFront");
+  assert.deepEqual(mine.scaffold, { commands: ["flutter create --org com.acme --platforms ios,android shop_front"], dir: "shop_front" });
+  const replaces = mine.steps.flatMap((s) => s.edits ?? []).map((e) => e.replace).join("");
+  assert.match(replaces, /"com\.acme\.shopfront"/);
+  assert.doesNotMatch(replaces, /com\.example/);
+  // A bundle ID no project name gives keeps the scaffold, with the scheme still its own.
+  for (const id of ["com.acme.Shop", "com.acme.my-app", "com.acme.class"]) {
+    const other = withBundleId(guide, id);
+    assert.deepEqual(other.scaffold, guide.scaffold, id);
+    assert.match(other.steps.flatMap((s) => s.edits ?? []).map((e) => e.replace).join(""), new RegExp(`"${id.toLowerCase().replaceAll(".", "\\.")}"`), id);
+  }
+  // The guide's own bundle ID, and a guide that isn't Flutter's, come back as they are.
+  assert.equal(withBundleId(guide, "com.example.myApp"), guide);
+  const ios = loadGuides().find(({ id }) => id === "ios").guide;
+  assert.equal(withBundleId(ios, "com.acme.app"), ios);
 });

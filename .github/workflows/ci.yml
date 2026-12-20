@@ -4,8 +4,9 @@ name: ci
 # @latest, the guide applied, the framework's own checks, then the app
 # signed in and out (or its API called) against a local mock issuer. No
 # credentials: the nightly check against a real instance lives elsewhere.
-# The iOS guides are built on macOS instead (scripts/check-ios.mjs), and the
-# Android guides on an emulator (scripts/check-android.mjs).
+# The iOS guides are built on macOS instead (scripts/check-ios.mjs), the
+# Android guides on an emulator (scripts/check-android.mjs), and the Flutter
+# guide on both (scripts/check-flutter.mjs).
 
 on:
   pull_request:
@@ -19,6 +20,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The Flutter the Flutter guide is checked with, cloned at its tag: no third-party action.
+  FLUTTER_VERSION: 3.50.3
 
 jobs:
   package:
@@ -83,6 +88,27 @@ jobs:
           xcodegen --version
       - run: node scripts/check-ios.mjs
 
+  # The Flutter guide on iOS: `flutter create`, the guide applied, built for the
+  # simulator and launched. Its own job, beside the iOS guides rather than after
+  # them. Flutter is cloned: the macOS runners fetch a cache of it slower.
+  flutter-ios:
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - name: Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: node scripts/check-flutter.mjs --ios
+
   # The Android guides: Android Studio's Empty Activity project, the guide
   # applied for another package name, built with warnings as errors, then
   # launched on an emulator. GitHub-owned actions only: the emulator is set up
@@ -105,7 +131,17 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
-      - name: Start an emulator
+      - &gradle
+        name: Gradle's caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ github.job }}-${{ hashFiles('guides/android/**', 'guides/flutter/**', 'scripts/check-android.mjs', 'scripts/check-flutter.mjs') }}
+          restore-keys: gradle-${{ github.job }}-
+      - &emulator
+        name: Start an emulator
         run: |
           # Let the runner use KVM.
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -135,10 +171,46 @@ jobs:
           fi
       - run: node scripts/check-android.mjs
 
+  # The Flutter guide on Android: `flutter create`, the guide applied, built,
+  # its redirect checked in the merged manifest, and launched on an emulator.
+  flutter-android:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Flutter
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/flutter
+            ~/.pub-cache
+          key: flutter-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('guides/flutter/**') }}
+          restore-keys: flutter-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+      - name: Flutter on the PATH
+        run: |
+          [ -x ~/flutter/bin/flutter ] || git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git ~/flutter
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - *gradle
+      - *emulator
+      - run: node scripts/check-flutter.mjs --android
+
   # The one status the main branch requires: the package and every guide.
   check:
     if: always()
-    needs: [package, guide, ios, android]
+    needs: [package, guide, ios, android, flutter-ios, flutter-android]
     runs-on: ubuntu-latest
     steps:
       - env:
@@ -146,6 +218,8 @@ jobs:
           GUIDES: ${{ needs.guide.result }}
           IOS: ${{ needs.ios.result }}
           ANDROID: ${{ needs.android.result }}
+          FLUTTER: ${{ needs.flutter-ios.result }} ${{ needs.flutter-android.result }}
         run: |
-          echo "package: $PACKAGE, guides: $GUIDES, ios: $IOS, android: $ANDROID"
-          test "$PACKAGE" = success && test "$GUIDES" = success && test "$IOS" = success && test "$ANDROID" = success
+          echo "package: $PACKAGE, guides: $GUIDES, ios: $IOS, android: $ANDROID, flutter: $FLUTTER"
+          test "$PACKAGE" = success && test "$GUIDES" = success && test "$IOS" = success && test "$ANDROID" = success &&
+            test "$FLUTTER" = "success success"

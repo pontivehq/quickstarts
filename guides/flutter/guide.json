@@ -1,0 +1,55 @@
+{
+  "id": "flutter",
+  "name": "Flutter",
+  "job": "sign-in",
+  "group": "mobile",
+  "language": "dart",
+  "app": {
+    "type": "native",
+    "platform": "flutter",
+    "callbackHost": "auth",
+    "bundleId": "com.example.myApp"
+  },
+  "scaffold": {
+    "commands": ["flutter create --org com.example --platforms ios,android my_app"],
+    "dir": "my_app"
+  },
+  "install": ["flutter pub add pontive_flutter"],
+  "env": {
+    "file": "pontive.json",
+    "format": "dart-define",
+    "variables": ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"],
+    "note": "Put it beside pubspec.yaml: flutter run builds its values in. It holds nothing secret: a mobile app has no client secret."
+  },
+  "steps": [
+    {
+      "path": "android/app/build.gradle.kts",
+      "action": "edit",
+      "title": "Open the redirect in the app on Android, which needs 8.0 or later",
+      "language": "kotlin",
+      "edits": [
+        {
+          "find": "        minSdk = flutter.minSdkVersion\n",
+          "replace": "        minSdk = 26\n"
+        },
+        {
+          "find": "        versionName = flutter.versionName\n",
+          "replace": "        versionName = flutter.versionName\n        manifestPlaceholders[\"pontiveRedirectScheme\"] = \"com.example.myapp\"\n"
+        }
+      ]
+    },
+    {
+      "path": "lib/main.dart",
+      "action": "replace",
+      "title": "Sign in, sign up, and show who is signed in",
+      "language": "dart"
+    }
+  ],
+  "run": {
+    "commands": ["flutter run --dart-define-from-file=pontive.json"],
+    "url": ""
+  },
+  "check": {
+    "bundleId": "com.pontive.quickstarts.flutterCheck"
+  }
+}

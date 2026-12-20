@@ -9,7 +9,7 @@ export type GuideJob = "sign-in" | "api";
 /** Where the quick start lists it. */
 export type GuideGroup = "front-end" | "full-stack" | "server-rendered" | "mobile" | "api";
 
-export type GuideLanguage = "typescript" | "javascript" | "python" | "go" | "swift" | "kotlin";
+export type GuideLanguage = "typescript" | "javascript" | "python" | "go" | "swift" | "kotlin" | "dart";
 
 /**
  * The variables a guide's env file holds. The dashboard fills them in; none of
@@ -43,7 +43,7 @@ export interface GuideStep {
   action: "create" | "replace" | "edit";
   /** What the step does, in one sentence. */
   title: string;
-  /** The file's language, for highlighting: typescript, tsx, javascript, python, go, html, swift, kotlin. */
+  /** The file's language, for highlighting: typescript, tsx, javascript, python, go, html, swift, kotlin, dart. */
   language: string;
   /** `create` and `replace`: the whole file. */
   content?: string;
@@ -86,10 +86,11 @@ export interface Guide {
   /**
    * The env file and the variables it holds, in order. A native guide's app
    * reads its settings from a file of its own in place of an env file: `plist`
-   * (iOS), a property list, and `android-resources` (Android), string
-   * resources; see {@link envFile}.
+   * (iOS), a property list, `android-resources` (Android), string resources,
+   * and `dart-define` (Flutter), the JSON `--dart-define-from-file` reads; see
+   * {@link envFile}.
    */
-  env: { file: string; variables: GuideVariable[]; note?: string; format?: "dotenv" | "plist" | "android-resources" };
+  env: { file: string; variables: GuideVariable[]; note?: string; format?: "dotenv" | "plist" | "android-resources" | "dart-define" };
   /** The files, in the order a developer writes them. */
   steps: GuideStep[];
   /** Starting it in development, and where it then answers. */
@@ -118,11 +119,12 @@ export interface GuideWebApp {
  * A native app's sign-in: its redirect and post-logout URI is its bundle ID
  * (iOS) or package name (Android) as the scheme and `callbackHost` as the host
  * (`com.acme.app://auth`), the guide's `PONTIVE_REDIRECT_URI` (pontive-spec 64
- * D8, D11).
+ * D8, D11). A Flutter app's, on both platforms, is its iOS bundle ID lowercased
+ * (D13).
  */
 export interface GuideNativeApp {
   type: "native";
-  platform: "ios" | "android";
+  platform: "ios" | "android" | "flutter";
   callbackHost: string;
   /**
    * Android: the package the guide's files are written in (`com.example.myapp`),
@@ -130,9 +132,15 @@ export interface GuideNativeApp {
    * with {@link withPackageName}.
    */
   packageName?: string;
+  /**
+   * Flutter: the iOS bundle ID the guide's project is made with
+   * (`com.example.myApp`), its scaffold and redirect scheme. Show them for the
+   * app's own bundle ID with {@link withBundleId}.
+   */
+  bundleId?: string;
 }
 
-/** What to do in the IDE, each a sentence, in order. */
+/** What to do in the IDE, each a sentence, in order. A Flutter guide has none: it is done in a terminal. */
 export interface GuideIde {
   /** The IDE, as a developer names it: `Xcode`, `Android Studio`. */
   name: string;
@@ -171,14 +179,17 @@ export declare function applyEdits(source: string, edits: readonly GuideEdit[], 
  * with no value is left empty. A `plist` env is a property list whose keys are
  * those the Swift SDK reads: `Issuer`, `ClientID`, `RedirectURI`. An
  * `android-resources` env is string resources named as the Android SDK reads
- * them: `pontive_issuer`, `pontive_client_id`, `pontive_redirect_uri`.
+ * them: `pontive_issuer`, `pontive_client_id`, `pontive_redirect_uri`. A
+ * `dart-define` env is a JSON object of the variables, as
+ * `flutter run --dart-define-from-file` reads it.
  */
 export declare function envFile(guide: Guide, values: Partial<Record<GuideVariable, string>>): string;
 
 /**
  * A native app's redirect URI: its bundle ID or package name as the scheme,
- * the guide's callback host (`com.acme.app://auth`). An Android scheme is
- * lowercased, since Android matches schemes case-sensitively.
+ * the guide's callback host (`com.acme.app://auth`). An Android or Flutter
+ * scheme is lowercased, since Android matches schemes case-sensitively; a
+ * Flutter app's ID is its iOS bundle ID (pontive-spec 64 D13).
  */
 export declare function nativeRedirectUri(app: GuideNativeApp, appId: string): string;
 
@@ -188,3 +199,11 @@ export declare function nativeRedirectUri(app: GuideNativeApp, appId: string): s
  * example package, comes back as it is.
  */
 export declare function withPackageName(guide: Guide, packageName: string): Guide;
+
+/**
+ * A Flutter guide written for this iOS bundle ID: its project made by
+ * `flutter create` with the `--org` and name that give the bundle ID, where
+ * one does, and its Android redirect scheme the bundle ID lowercased. Any
+ * other guide, or the guide's own example bundle ID, comes back as it is.
+ */
+export declare function withBundleId(guide: Guide, bundleId: string): Guide;

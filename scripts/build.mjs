@@ -10,7 +10,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const JOBS = ["sign-in", "api"];
 const GROUPS = ["front-end", "full-stack", "server-rendered", "mobile", "api"];
-const LANGUAGES = ["typescript", "javascript", "python", "go", "swift", "kotlin"];
+const LANGUAGES = ["typescript", "javascript", "python", "go", "swift", "kotlin", "dart"];
 const VARIABLES = [
   "PONTIVE_ISSUER",
   "PONTIVE_CLIENT_ID",
@@ -78,7 +78,8 @@ export function loadGuide(id) {
  * settings in a plist (iOS) or string resources (Android). Its steps create or
  * replace files, since nothing checks an IDE's template.
  */
-const NATIVE_FORMATS = { ios: "plist", android: "android-resources" };
+const NATIVE_FORMATS = { ios: "plist", android: "android-resources", flutter: "dart-define" };
+const BUNDLE_ID = /^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z][A-Za-z0-9-]*)+$/;
 const PACKAGE_NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
 function checkNative(manifest, fail) {
@@ -98,6 +99,8 @@ function checkNative(manifest, fail) {
     fail("only an Android guide has a packageName");
   }
   if (!env.variables.includes("PONTIVE_REDIRECT_URI")) fail("a native guide's plist holds its redirect URI");
+  if (app.platform === "flutter") return checkFlutter(manifest, fail);
+  if (app.bundleId) fail("only a Flutter guide has a bundleId");
   for (const part of ["create", "install", "run"]) {
     if (!Array.isArray(ide?.[part]) || ide[part].length === 0) fail(`ide.${part} says nothing`);
   }
@@ -105,6 +108,24 @@ function checkNative(manifest, fail) {
     fail("a guide done in an IDE has no commands");
   }
   for (const step of steps) if (step.action === "edit") fail(`${step.path}: an edit, which nothing checks`);
+}
+
+/**
+ * A Flutter guide (D13): done in a terminal on the project `flutter create`
+ * makes for its example bundle ID, so its edits are checked against that
+ * scaffold, and the Android redirect scheme it sets is the bundle ID lowercased.
+ */
+function checkFlutter(manifest, fail) {
+  const { app, steps } = manifest;
+  if (!BUNDLE_ID.test(app.bundleId ?? "")) fail(`bundleId ${app.bundleId}`);
+  if (manifest.ide) fail("a Flutter guide is done in a terminal");
+  if (!manifest.scaffold.commands.some((c) => c.startsWith("flutter create "))) fail("no flutter create");
+  if (!manifest.install.includes("flutter pub add pontive_flutter")) fail("no flutter pub add pontive_flutter");
+  if (!manifest.run.commands.some((c) => c.includes(`--dart-define-from-file=${manifest.env.file}`))) {
+    fail(`flutter run does not read ${manifest.env.file}`);
+  }
+  const scheme = `manifestPlaceholders["pontiveRedirectScheme"] = "${app.bundleId.toLowerCase()}"`;
+  if (!steps.some((s) => s.edits?.some((e) => e.replace.includes(scheme)))) fail(`no step sets ${scheme}`);
 }
 
 export function loadGuides() {
