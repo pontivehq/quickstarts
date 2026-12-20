@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.9](https://github.com/pontivehq/quickstarts/compare/v0.0.8...v0.0.9) (2026-12-20)
+
+
+### Features
+
+* the Android guide ([799a22e](https://github.com/pontivehq/quickstarts/commit/799a22efd79af063f17ace5fb64c62f7914c5c35))
+
 ## [0.0.8](https://github.com/pontivehq/quickstarts/compare/v0.0.7...v0.0.8) (2026-12-20)
 
 
