@@ -19,7 +19,7 @@
       "Name it My App. Its package name must be the one this app was created with, and its minimum SDK API 26 or later."
     ],
     "install": [
-      "In app/build.gradle.kts, add implementation(\"com.pontive.android:pontive:0.1.0\") to dependencies.",
+      "In app/build.gradle.kts, add implementation(\"com.pontive.android:pontive:0.1.1\") to dependencies.",
       "Click Sync Now in the bar that appears."
     ],
     "run": [
