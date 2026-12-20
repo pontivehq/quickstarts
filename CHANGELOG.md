@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.0.10](https://github.com/pontivehq/quickstarts/compare/v0.0.9...v0.0.10) (2026-12-20)
+
+
+### Features
+
+* the Flutter guide ([50023eb](https://github.com/pontivehq/quickstarts/commit/50023ebb65a6da75f713a3a218b29e7f2d749054))
+
+
+### Bug Fixes
+
+* the Android guide installs pontive 0.1.1 ([1cf9f96](https://github.com/pontivehq/quickstarts/commit/1cf9f96bd1659e4c389b08977354909447513ec1))
+
 ## [0.0.9](https://github.com/pontivehq/quickstarts/compare/v0.0.8...v0.0.9) (2026-12-20)
 
 
