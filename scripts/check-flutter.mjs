@@ -107,7 +107,17 @@ function bootedSimulator() {
 
 function checkAndroid(project, applicationId, redirectUri, defines) {
   console.log("  android: build");
-  run("flutter", ["build", "apk", "--debug", defines], project);
+  // Maven Central and the Gradle plugin portal refuse a busy runner now and then (429): try again.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      run("flutter", ["build", "apk", "--debug", defines], project);
+      break;
+    } catch (error) {
+      if (attempt === 3) throw error;
+      console.log(`  android: build failed, trying again (${attempt} of 2)`);
+      execSync("sleep 30");
+    }
+  }
   const manifest = readFileSync(find(join(project, "build/app/intermediates/merged_manifest/debug"), "AndroidManifest.xml"), "utf8");
   const redirect = manifest.match(/<activity[^>]*com\.pontive\.android\.RedirectActivity[\s\S]*?<\/activity>/)?.[0] ?? "";
   // Each <data> element's scheme and host, in whichever order the merge wrote them.
