@@ -110,7 +110,9 @@ function checkAndroid(project, applicationId, redirectUri, defines) {
   run("flutter", ["build", "apk", "--debug", defines], project);
   const manifest = readFileSync(find(join(project, "build/app/intermediates/merged_manifest/debug"), "AndroidManifest.xml"), "utf8");
   const redirect = manifest.match(/<activity[^>]*com\.pontive\.android\.RedirectActivity[\s\S]*?<\/activity>/)?.[0] ?? "";
-  const opens = [...redirect.matchAll(/android:scheme="([^"]+)"[^>]*android:host="([^"]+)"/g)].map((m) => `${m[1]}://${m[2]}`);
+  // Each <data> element's scheme and host, in whichever order the merge wrote them.
+  const attribute = (element, name) => element.match(new RegExp(`android:${name}="([^"]+)"`))?.[1];
+  const opens = [...redirect.matchAll(/<data\b[^>]*>/g)].map(([data]) => `${attribute(data, "scheme")}://${attribute(data, "host")}`);
   if (!opens.includes(redirectUri)) throw new Error(`the app opens ${opens.join(", ") || "nothing"}, not ${redirectUri}`);
   if (!launch) return;
 
