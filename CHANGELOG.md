@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.8](https://github.com/pontivehq/quickstarts/compare/v0.0.7...v0.0.8) (2026-12-20)
+
+
+### Features
+
+* the iOS guide ([b51d79c](https://github.com/pontivehq/quickstarts/commit/b51d79c63584c3175a431b1b338ee8173d155392))
+
 ## [0.0.7](https://github.com/pontivehq/quickstarts/compare/v0.0.6...v0.0.7) (2026-12-19)
 
 
