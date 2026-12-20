@@ -10,7 +10,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const JOBS = ["sign-in", "api"];
 const GROUPS = ["front-end", "full-stack", "server-rendered", "mobile", "api"];
-const LANGUAGES = ["typescript", "javascript", "python", "go", "swift"];
+const LANGUAGES = ["typescript", "javascript", "python", "go", "swift", "kotlin"];
 const VARIABLES = [
   "PONTIVE_ISSUER",
   "PONTIVE_CLIENT_ID",
@@ -73,16 +73,30 @@ export function loadGuide(id) {
 }
 
 /**
- * A native guide (pontive-spec 64 D8, D9): a public client whose redirect is
- * its bundle ID and a callback host, done in an IDE, its settings in a plist.
- * Its steps create or replace files, since nothing checks an IDE's template.
+ * A native guide (pontive-spec 64 D8, D9, D11): a public client whose redirect
+ * is its bundle ID or package name and a callback host, done in an IDE, its
+ * settings in a plist (iOS) or string resources (Android). Its steps create or
+ * replace files, since nothing checks an IDE's template.
  */
+const NATIVE_FORMATS = { ios: "plist", android: "android-resources" };
+const PACKAGE_NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
+
 function checkNative(manifest, fail) {
   const { app, env, ide, steps } = manifest;
   if (manifest.group !== "mobile") fail("a native guide is in the mobile group");
-  if (app.platform !== "ios") fail(`platform ${app.platform}`);
+  if (!NATIVE_FORMATS[app.platform]) fail(`platform ${app.platform}`);
   if (!/^[a-z][a-z0-9-]*$/.test(app.callbackHost ?? "")) fail(`callbackHost ${app.callbackHost}`);
-  if (env.format !== "plist") fail("a native guide's settings are a plist");
+  if (env.format !== NATIVE_FORMATS[app.platform]) fail(`a native ${app.platform} guide's settings are ${NATIVE_FORMATS[app.platform]}`);
+  if (app.platform === "android") {
+    // Its files are written in an example package, which withPackageName replaces.
+    if (!PACKAGE_NAME.test(app.packageName ?? "")) fail(`packageName ${app.packageName}`);
+    const folder = `/java/${app.packageName.replaceAll(".", "/")}/`;
+    for (const step of steps) {
+      if (step.path.endsWith(".kt") && !step.path.includes(folder)) fail(`${step.path} is not in ${app.packageName}'s folder`);
+    }
+  } else if (app.packageName) {
+    fail("only an Android guide has a packageName");
+  }
   if (!env.variables.includes("PONTIVE_REDIRECT_URI")) fail("a native guide's plist holds its redirect URI");
   for (const part of ["create", "install", "run"]) {
     if (!Array.isArray(ide?.[part]) || ide[part].length === 0) fail(`ide.${part} says nothing`);

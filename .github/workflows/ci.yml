@@ -4,7 +4,8 @@ name: ci
 # @latest, the guide applied, the framework's own checks, then the app
 # signed in and out (or its API called) against a local mock issuer. No
 # credentials: the nightly check against a real instance lives elsewhere.
-# The iOS guides are built on macOS instead (scripts/check-ios.mjs).
+# The iOS guides are built on macOS instead (scripts/check-ios.mjs), and the
+# Android guides on an emulator (scripts/check-android.mjs).
 
 on:
   pull_request:
@@ -82,16 +83,69 @@ jobs:
           xcodegen --version
       - run: node scripts/check-ios.mjs
 
+  # The Android guides: Android Studio's Empty Activity project, the guide
+  # applied for another package name, built with warnings as errors, then
+  # launched on an emulator. GitHub-owned actions only: the emulator is set up
+  # with the SDK's own tools.
+  android:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Start an emulator
+        run: |
+          # Let the runner use KVM.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$SDK/sdkmanager" --licenses > /dev/null
+          "$SDK/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          # One AVD folder for avdmanager and the emulator, which otherwise disagree on the runner.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/avdmanager" create avd --name ci --package "$IMAGE" --device pixel_6
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          # Start adb first: it makes the host's adb key, which the emulator copies in as it
+          # launches. Started after, the device can boot without it and refuse adb as unauthorized.
+          "$ADB" start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
+          booted() {
+            timeout 300 "$ADB" wait-for-device &&
+            timeout 600 bash -c "until [ \"\$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 5; done"
+          }
+          if ! booted; then
+            echo "::error::The emulator did not boot"
+            cat emulator.log
+            exit 1
+          fi
+      - run: node scripts/check-android.mjs
+
   # The one status the main branch requires: the package and every guide.
   check:
     if: always()
-    needs: [package, guide, ios]
+    needs: [package, guide, ios, android]
     runs-on: ubuntu-latest
     steps:
       - env:
           PACKAGE: ${{ needs.package.result }}
           GUIDES: ${{ needs.guide.result }}
           IOS: ${{ needs.ios.result }}
+          ANDROID: ${{ needs.android.result }}
         run: |
-          echo "package: $PACKAGE, guides: $GUIDES, ios: $IOS"
-          test "$PACKAGE" = success && test "$GUIDES" = success && test "$IOS" = success
+          echo "package: $PACKAGE, guides: $GUIDES, ios: $IOS, android: $ANDROID"
+          test "$PACKAGE" = success && test "$GUIDES" = success && test "$IOS" = success && test "$ANDROID" = success

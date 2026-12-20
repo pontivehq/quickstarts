@@ -6,7 +6,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { applyEdits, envFile, nativeRedirectUri, withCallsApi } from "../src/runtime.js";
+import { applyEdits, envFile, nativeRedirectUri, withCallsApi, withPackageName } from "../src/runtime.js";
 import { loadGuides } from "./build.mjs";
 
 const guidesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "guides");
@@ -24,16 +24,40 @@ test("a web sign-in guide lands back on its home page after sign-out", () => {
   }
 });
 
-test("a native guide is done in its IDE, and its plist holds no secret", () => {
+test("a native guide is done in its IDE, and its settings hold no secret", () => {
   const natives = loadGuides().filter(({ guide }) => guide.app?.type === "native");
-  assert.ok(natives.length > 0);
+  assert.deepEqual(natives.map(({ guide }) => guide.app.platform).sort(), ["android", "ios"]);
   for (const { guide, check } of natives) {
-    assert.equal(guide.env.format, "plist", guide.id);
+    assert.equal(guide.env.format, { ios: "plist", android: "android-resources" }[guide.app.platform], guide.id);
     assert.deepEqual(guide.env.variables, ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"], guide.id);
     assert.deepEqual([guide.scaffold.commands, guide.install, guide.run.commands], [[], [], []], guide.id);
     for (const part of ["create", "install", "run"]) assert.ok(guide.ide[part].length > 0, `${guide.id} ide.${part}`);
-    assert.match(check.bundleId, /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/, guide.id);
+    assert.match(check.bundleId ?? check.applicationId, /^[a-z][a-z0-9-_]*(\.[a-z][a-z0-9-_]*)+$/, guide.id);
   }
+});
+
+test("the Android guide's files are in its example package, and its install names the SDK", () => {
+  const { guide } = loadGuides().find(({ id }) => id === "android");
+  for (const step of guide.steps) {
+    assert.ok(step.path.startsWith("app/src/main/java/com/example/myapp/"), step.path);
+    assert.match(step.content, /^package com\.example\.myapp\n/, step.path);
+  }
+  assert.match(guide.ide.install.join("\n"), /implementation\("com\.pontive\.android:pontive:\d+\.\d+\.\d+"\)/);
+});
+
+test("withPackageName moves an Android guide's files to the app's package", () => {
+  const { guide } = loadGuides().find(({ id }) => id === "android");
+  const mine = withPackageName(guide, "com.acme.shop");
+  assert.equal(mine.app.packageName, "com.acme.shop");
+  for (const step of mine.steps) {
+    assert.ok(step.path.startsWith("app/src/main/java/com/acme/shop/"), step.path);
+    assert.match(step.content, /^package com\.acme\.shop\n/);
+    assert.doesNotMatch(step.content, /com\.example\.myapp/);
+  }
+  // The guide's own package, and a guide that isn't Android's, come back as they are.
+  assert.equal(withPackageName(guide, "com.example.myapp"), guide);
+  const ios = loadGuides().find(({ id }) => id === "ios").guide;
+  assert.equal(withPackageName(ios, "com.acme.shop"), ios);
 });
 
 test("no guide prints a session's value into HTML unescaped", () => {
@@ -83,6 +107,27 @@ test("envFile writes a plist env with the keys the Swift SDK reads, escaped", ()
   assert.match(out, /<key>ClientID<\/key>\n\t<string>app_&lt;1&gt;&amp;<\/string>/);
   assert.match(out, /<key>RedirectURI<\/key>\n\t<string><\/string>/);
   assert.ok(out.endsWith("</plist>\n"));
+});
+
+test("envFile writes Android string resources the Kotlin SDK reads, escaped", () => {
+  const guide = { env: { format: "android-resources", variables: ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"] } };
+  const out = envFile(guide, { PONTIVE_ISSUER: "https://acme.auth.us.pontive.com", PONTIVE_CLIENT_ID: "app_1'<\"&", PONTIVE_REDIRECT_URI: "@x" });
+  assert.equal(
+    out,
+    [
+      '<?xml version="1.0" encoding="utf-8"?>',
+      "<resources>",
+      '    <string name="pontive_issuer" translatable="false">https://acme.auth.us.pontive.com</string>',
+      '    <string name="pontive_client_id" translatable="false">app_1\\\'&lt;\\"&amp;</string>',
+      '    <string name="pontive_redirect_uri" translatable="false">\\@x</string>',
+      "</resources>",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("nativeRedirectUri lowercases an Android package name, which Android matches case-sensitively", () => {
+  assert.equal(nativeRedirectUri({ type: "native", platform: "android", callbackHost: "auth" }, "com.Acme.App"), "com.acme.app://auth");
 });
 
 test("nativeRedirectUri is the bundle ID as the scheme and the callback host", () => {

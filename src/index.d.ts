@@ -9,7 +9,7 @@ export type GuideJob = "sign-in" | "api";
 /** Where the quick start lists it. */
 export type GuideGroup = "front-end" | "full-stack" | "server-rendered" | "mobile" | "api";
 
-export type GuideLanguage = "typescript" | "javascript" | "python" | "go" | "swift";
+export type GuideLanguage = "typescript" | "javascript" | "python" | "go" | "swift" | "kotlin";
 
 /**
  * The variables a guide's env file holds. The dashboard fills them in; none of
@@ -17,8 +17,8 @@ export type GuideLanguage = "typescript" | "javascript" | "python" | "go" | "swi
  * is the developer's registered API (`api://acme`); `API_URL` is where that API
  * answers, `http://localhost:` and its guide's `api.port`. `NUXT_API_URL` is
  * the same address under the name Nuxt's runtime config reads (`apiUrl`).
- * `PONTIVE_REDIRECT_URI` is a native app's redirect: its bundle ID as the
- * scheme and the guide's `app.callbackHost` (`com.acme.app://auth`).
+ * `PONTIVE_REDIRECT_URI` is a native app's redirect: its bundle ID or package
+ * name as the scheme and the guide's `app.callbackHost` (`com.acme.app://auth`).
  */
 export type GuideVariable =
   | "PONTIVE_ISSUER"
@@ -43,7 +43,7 @@ export interface GuideStep {
   action: "create" | "replace" | "edit";
   /** What the step does, in one sentence. */
   title: string;
-  /** The file's language, for highlighting: typescript, tsx, javascript, python, go, html, swift. */
+  /** The file's language, for highlighting: typescript, tsx, javascript, python, go, html, swift, kotlin. */
   language: string;
   /** `create` and `replace`: the whole file. */
   content?: string;
@@ -84,11 +84,12 @@ export interface Guide {
   /** Shell commands that add Pontive's packages, in the project's folder. */
   install: string[];
   /**
-   * The env file and the variables it holds, in order. `plist` (a native
-   * guide): a property list the app reads, in place of an env file; see
-   * {@link envFile}.
+   * The env file and the variables it holds, in order. A native guide's app
+   * reads its settings from a file of its own in place of an env file: `plist`
+   * (iOS), a property list, and `android-resources` (Android), string
+   * resources; see {@link envFile}.
    */
-  env: { file: string; variables: GuideVariable[]; note?: string; format?: "dotenv" | "plist" };
+  env: { file: string; variables: GuideVariable[]; note?: string; format?: "dotenv" | "plist" | "android-resources" };
   /** The files, in the order a developer writes them. */
   steps: GuideStep[];
   /** Starting it in development, and where it then answers. */
@@ -96,9 +97,10 @@ export interface Guide {
   /** Sign-in guides: what changes when the app calls the developer's API. Apply it with {@link withCallsApi}. */
   callsApi?: GuideCallsApi;
   /**
-   * A guide done in an IDE rather than a terminal (iOS, in Xcode): what to do
-   * there, in order, where the terminal guides have commands. Its
-   * `scaffold.commands`, `install` and `run.commands` are then empty.
+   * A guide done in an IDE rather than a terminal (iOS in Xcode, Android in
+   * Android Studio): what to do there, in order, where the terminal guides have
+   * commands. Its `scaffold.commands`, `install` and `run.commands` are then
+   * empty.
    */
   ide?: GuideIde;
 }
@@ -113,19 +115,26 @@ export interface GuideWebApp {
 }
 
 /**
- * A native app's sign-in: its redirect and post-logout URI is its bundle ID as
- * the scheme and `callbackHost` as the host (`com.acme.app://auth`), the
- * guide's `PONTIVE_REDIRECT_URI` (pontive-spec 64 D8).
+ * A native app's sign-in: its redirect and post-logout URI is its bundle ID
+ * (iOS) or package name (Android) as the scheme and `callbackHost` as the host
+ * (`com.acme.app://auth`), the guide's `PONTIVE_REDIRECT_URI` (pontive-spec 64
+ * D8, D11).
  */
 export interface GuideNativeApp {
   type: "native";
-  platform: "ios";
+  platform: "ios" | "android";
   callbackHost: string;
+  /**
+   * Android: the package the guide's files are written in (`com.example.myapp`),
+   * their folder and `package` line. Show them for the app's own package name
+   * with {@link withPackageName}.
+   */
+  packageName?: string;
 }
 
 /** What to do in the IDE, each a sentence, in order. */
 export interface GuideIde {
-  /** The IDE, as a developer names it: `Xcode`. */
+  /** The IDE, as a developer names it: `Xcode`, `Android Studio`. */
   name: string;
   /** Making the project. */
   create: string[];
@@ -160,9 +169,22 @@ export declare function applyEdits(source: string, edits: readonly GuideEdit[], 
 /**
  * The env file's contents for these values, in the guide's order. A variable
  * with no value is left empty. A `plist` env is a property list whose keys are
- * those the SDK reads: `Issuer`, `ClientID`, `RedirectURI`.
+ * those the Swift SDK reads: `Issuer`, `ClientID`, `RedirectURI`. An
+ * `android-resources` env is string resources named as the Android SDK reads
+ * them: `pontive_issuer`, `pontive_client_id`, `pontive_redirect_uri`.
  */
 export declare function envFile(guide: Guide, values: Partial<Record<GuideVariable, string>>): string;
 
-/** A native app's redirect URI: its bundle ID as the scheme, the guide's callback host (`com.acme.app://auth`). */
-export declare function nativeRedirectUri(app: GuideNativeApp, bundleId: string): string;
+/**
+ * A native app's redirect URI: its bundle ID or package name as the scheme,
+ * the guide's callback host (`com.acme.app://auth`). An Android scheme is
+ * lowercased, since Android matches schemes case-sensitively.
+ */
+export declare function nativeRedirectUri(app: GuideNativeApp, appId: string): string;
+
+/**
+ * An Android guide written for this package name: its files in the package's
+ * folder, with its `package` line. Any other guide, or the guide's own
+ * example package, comes back as it is.
+ */
+export declare function withPackageName(guide: Guide, packageName: string): Guide;

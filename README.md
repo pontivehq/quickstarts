@@ -15,6 +15,7 @@ Every guide is checked on every change and every day: the framework's own scaffo
 | `tanstack-start` | TanStack Start | Signs people in, on the server |
 | `react-router` | React Router (framework mode) | Signs people in, on the server |
 | `ios` | iOS, SwiftUI | Signs people in, in the system browser |
+| `android` | Android, Jetpack Compose | Signs people in, in the browser |
 | `express` | Express | Signs people in, on the server |
 | `express-api` | Express | Accepts your app's access tokens |
 | `fastapi` | FastAPI | Signs people in, on the server |
@@ -59,7 +60,7 @@ A guide is a folder in `guides/`, listed in `guides/order.json`:
 
 An `edit` step changes a file the scaffold wrote: each `find` must occur in it exactly once. When a framework's scaffold changes, the check fails on the `find` it no longer has, and the guide is updated to follow.
 
-A native app's guide (`app.type` `native`) is done in an IDE: its `ide` says what to do in Xcode where the others have commands, and its settings are a `Pontive.plist` (`env.format` `plist`) holding the issuer, the client id and the redirect URI, the app's bundle ID as the scheme and `app.callbackHost` as the host (`nativeRedirectUri`). Its steps create or replace files; there is no `edit`, since nothing checks the IDE's template.
+A native app's guide (`app.type` `native`) is done in an IDE: its `ide` says what to do in Xcode or Android Studio where the others have commands. Its settings hold the issuer, the client id and the redirect URI, the app's bundle ID or package name as the scheme and `app.callbackHost` as the host (`nativeRedirectUri`): a `Pontive.plist` on iOS (`env.format` `plist`), string resources in `res/values/pontive.xml` on Android (`android-resources`). An Android guide's Kotlin files are written in an example package (`app.packageName`, `com.example.myapp`); `withPackageName` moves them to the app's own, folder and `package` line. Its steps create or replace files; there is no `edit`, since nothing checks the IDE's template.
 
 ## Running the check
 
@@ -70,6 +71,7 @@ node scripts/check.mjs           # every guide, end to end
 node scripts/check.mjs django    # one
 node scripts/check.mjs django+api   # its callsApi part, calling a reference API
 node scripts/check-ios.mjs       # the iOS guides, on macOS with Xcode and XcodeGen
+node scripts/check-android.mjs   # the Android guides: a JDK, ANDROID_HOME and a running emulator
 ```
 
 It needs Node 22 or later, Python 3.10 or later and Go 1.25 or later, and no credentials: it signs in against a local mock of a Pontive instance's auth server. To check the guides against an SDK build before it's released, point the check at it:

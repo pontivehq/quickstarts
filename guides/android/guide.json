@@ -1,0 +1,55 @@
+{
+  "id": "android",
+  "name": "Android",
+  "job": "sign-in",
+  "group": "mobile",
+  "language": "kotlin",
+  "app": {
+    "type": "native",
+    "platform": "android",
+    "callbackHost": "auth",
+    "packageName": "com.example.myapp"
+  },
+  "scaffold": { "commands": [], "dir": "MyApp" },
+  "install": [],
+  "ide": {
+    "name": "Android Studio",
+    "create": [
+      "In Android Studio, choose File → New → New Project, then Phone and Tablet → Empty Activity.",
+      "Name it My App. Its package name must be the one this app was created with, and its minimum SDK API 26 or later."
+    ],
+    "install": [
+      "In app/build.gradle.kts, add implementation(\"com.pontive.android:pontive:0.1.0\") to dependencies.",
+      "Click Sync Now in the bar that appears."
+    ],
+    "run": [
+      "Choose an emulator or a device, and click Run.",
+      "Tap Sign in: the sign-in page opens in the browser, and the app comes back on its own once you are signed in."
+    ]
+  },
+  "env": {
+    "file": "app/src/main/res/values/pontive.xml",
+    "format": "android-resources",
+    "variables": ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"],
+    "note": "Put it in app/src/main/res/values, beside strings.xml. It holds nothing secret: a mobile app has no client secret."
+  },
+  "steps": [
+    {
+      "path": "app/src/main/java/com/example/myapp/Auth.kt",
+      "action": "create",
+      "title": "Make one Pontive for the whole app, from pontive.xml",
+      "language": "kotlin"
+    },
+    {
+      "path": "app/src/main/java/com/example/myapp/MainActivity.kt",
+      "action": "replace",
+      "title": "Sign in, sign up, and show who is signed in",
+      "language": "kotlin"
+    }
+  ],
+  "run": { "commands": [], "url": "" },
+  "check": {
+    "projectName": "My App",
+    "applicationId": "com.pontive.quickstarts.android"
+  }
+}

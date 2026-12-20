@@ -27,6 +27,7 @@ export function withCallsApi(guide) {
 
 export function envFile(guide, values) {
   if (guide.env.format === "plist") return plist(guide.env.variables, values);
+  if (guide.env.format === "android-resources") return androidResources(guide.env.variables, values);
   return guide.env.variables.map((name) => `${name}=${values[name] ?? ""}`).join("\n") + "\n";
 }
 
@@ -57,6 +58,41 @@ function plist(variables, values) {
   ].join("\n");
 }
 
-export function nativeRedirectUri(app, bundleId) {
-  return `${bundleId}://${app.callbackHost}`;
+/** The string resources pontive-android's Configuration.fromResources reads, for each variable. */
+const ANDROID_RESOURCES = {
+  PONTIVE_ISSUER: "pontive_issuer",
+  PONTIVE_CLIENT_ID: "pontive_client_id",
+  PONTIVE_REDIRECT_URI: "pontive_redirect_uri",
+};
+
+// An Android string resource also gives ' and " a meaning, and @ or ? at its start.
+const androidString = (value) => {
+  const escaped = xml(value).replace(/\\/g, "\\\\").replace(/&apos;/g, "\\'").replace(/&quot;/g, '\\"');
+  return /^[@?]/.test(escaped) ? `\\${escaped}` : escaped;
+};
+
+function androidResources(variables, values) {
+  const entries = variables.map(
+    (name) => `    <string name="${ANDROID_RESOURCES[name] ?? name.toLowerCase()}" translatable="false">${androidString(values[name] ?? "")}</string>`,
+  );
+  return ['<?xml version="1.0" encoding="utf-8"?>', "<resources>", ...entries, "</resources>", ""].join("\n");
+}
+
+export function nativeRedirectUri(app, appId) {
+  // Android matches a scheme case-sensitively, and a browser sends it in lowercase.
+  const scheme = app.platform === "android" ? appId.toLowerCase() : appId;
+  return `${scheme}://${app.callbackHost}`;
+}
+
+export function withPackageName(guide, packageName) {
+  const example = guide.app?.platform === "android" ? guide.app.packageName : undefined;
+  if (!example || packageName === example) return guide;
+  const fromPath = `/java/${example.replaceAll(".", "/")}/`;
+  const toPath = `/java/${packageName.replaceAll(".", "/")}/`;
+  const swap = (step) => ({
+    ...step,
+    path: step.path.replace(fromPath, toPath),
+    ...(step.content === undefined ? {} : { content: step.content.replaceAll(`package ${example}`, `package ${packageName}`) }),
+  });
+  return { ...guide, app: { ...guide.app, packageName }, steps: guide.steps.map(swap) };
 }
