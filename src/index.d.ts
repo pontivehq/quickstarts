@@ -7,9 +7,9 @@
 export type GuideJob = "sign-in" | "api";
 
 /** Where the quick start lists it. */
-export type GuideGroup = "front-end" | "full-stack" | "server-rendered" | "api";
+export type GuideGroup = "front-end" | "full-stack" | "server-rendered" | "mobile" | "api";
 
-export type GuideLanguage = "typescript" | "javascript" | "python" | "go";
+export type GuideLanguage = "typescript" | "javascript" | "python" | "go" | "swift";
 
 /**
  * The variables a guide's env file holds. The dashboard fills them in; none of
@@ -17,6 +17,8 @@ export type GuideLanguage = "typescript" | "javascript" | "python" | "go";
  * is the developer's registered API (`api://acme`); `API_URL` is where that API
  * answers, `http://localhost:` and its guide's `api.port`. `NUXT_API_URL` is
  * the same address under the name Nuxt's runtime config reads (`apiUrl`).
+ * `PONTIVE_REDIRECT_URI` is a native app's redirect: its bundle ID as the
+ * scheme and the guide's `app.callbackHost` (`com.acme.app://auth`).
  */
 export type GuideVariable =
   | "PONTIVE_ISSUER"
@@ -25,7 +27,8 @@ export type GuideVariable =
   | "PONTIVE_SESSION_SECRET"
   | "PONTIVE_API_IDENTIFIER"
   | "API_URL"
-  | "NUXT_API_URL";
+  | "NUXT_API_URL"
+  | "PONTIVE_REDIRECT_URI";
 
 /** One exact change to a file the framework's scaffold wrote: `find` occurs in it once and becomes `replace`. */
 export interface GuideEdit {
@@ -40,7 +43,7 @@ export interface GuideStep {
   action: "create" | "replace" | "edit";
   /** What the step does, in one sentence. */
   title: string;
-  /** The file's language, for highlighting: typescript, tsx, javascript, python, go, html. */
+  /** The file's language, for highlighting: typescript, tsx, javascript, python, go, html, swift. */
   language: string;
   /** `create` and `replace`: the whole file. */
   content?: string;
@@ -68,14 +71,8 @@ export interface Guide {
   job: GuideJob;
   group: GuideGroup;
   language: GuideLanguage;
-  /** Sign-in guides: the Pontive app the guide needs. Register the paths on loopback, port-less. */
-  app?: {
-    type: "web" | "spa";
-    /** The dev server's port. */
-    port: number;
-    redirectPaths: string[];
-    postLogoutPaths: string[];
-  };
+  /** Sign-in guides: the Pontive app the guide needs. */
+  app?: GuideWebApp | GuideNativeApp;
   /** API guides: where the API listens, its example route and the scope that route requires. */
   api?: {
     port: number;
@@ -86,14 +83,56 @@ export interface Guide {
   scaffold: { commands: string[]; dir: string };
   /** Shell commands that add Pontive's packages, in the project's folder. */
   install: string[];
-  /** The env file and the variables it holds, in order. */
-  env: { file: string; variables: GuideVariable[]; note?: string };
+  /**
+   * The env file and the variables it holds, in order. `plist` (a native
+   * guide): a property list the app reads, in place of an env file; see
+   * {@link envFile}.
+   */
+  env: { file: string; variables: GuideVariable[]; note?: string; format?: "dotenv" | "plist" };
   /** The files, in the order a developer writes them. */
   steps: GuideStep[];
   /** Starting it in development, and where it then answers. */
   run: { commands: string[]; url: string };
   /** Sign-in guides: what changes when the app calls the developer's API. Apply it with {@link withCallsApi}. */
   callsApi?: GuideCallsApi;
+  /**
+   * A guide done in an IDE rather than a terminal (iOS, in Xcode): what to do
+   * there, in order, where the terminal guides have commands. Its
+   * `scaffold.commands`, `install` and `run.commands` are then empty.
+   */
+  ide?: GuideIde;
+}
+
+/** A web or single-page app's sign-in. Register the paths on loopback, port-less. */
+export interface GuideWebApp {
+  type: "web" | "spa";
+  /** The dev server's port. */
+  port: number;
+  redirectPaths: string[];
+  postLogoutPaths: string[];
+}
+
+/**
+ * A native app's sign-in: its redirect and post-logout URI is its bundle ID as
+ * the scheme and `callbackHost` as the host (`com.acme.app://auth`), the
+ * guide's `PONTIVE_REDIRECT_URI` (pontive-spec 64 D8).
+ */
+export interface GuideNativeApp {
+  type: "native";
+  platform: "ios";
+  callbackHost: string;
+}
+
+/** What to do in the IDE, each a sentence, in order. */
+export interface GuideIde {
+  /** The IDE, as a developer names it: `Xcode`. */
+  name: string;
+  /** Making the project. */
+  create: string[];
+  /** Adding Pontive's package. */
+  install: string[];
+  /** Running it. */
+  run: string[];
 }
 
 /** Every guide, in the order the quick start lists them. */
@@ -118,5 +157,12 @@ export declare function withCallsApi(guide: Guide): Guide;
  */
 export declare function applyEdits(source: string, edits: readonly GuideEdit[], path?: string): string;
 
-/** The env file's contents for these values, in the guide's order. A variable with no value is left empty. */
+/**
+ * The env file's contents for these values, in the guide's order. A variable
+ * with no value is left empty. A `plist` env is a property list whose keys are
+ * those the SDK reads: `Issuer`, `ClientID`, `RedirectURI`.
+ */
 export declare function envFile(guide: Guide, values: Partial<Record<GuideVariable, string>>): string;
+
+/** A native app's redirect URI: its bundle ID as the scheme, the guide's callback host (`com.acme.app://auth`). */
+export declare function nativeRedirectUri(app: GuideNativeApp, bundleId: string): string;

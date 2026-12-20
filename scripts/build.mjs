@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const JOBS = ["sign-in", "api"];
-const GROUPS = ["front-end", "full-stack", "server-rendered", "api"];
-const LANGUAGES = ["typescript", "javascript", "python", "go"];
+const GROUPS = ["front-end", "full-stack", "server-rendered", "mobile", "api"];
+const LANGUAGES = ["typescript", "javascript", "python", "go", "swift"];
 const VARIABLES = [
   "PONTIVE_ISSUER",
   "PONTIVE_CLIENT_ID",
@@ -19,6 +19,7 @@ const VARIABLES = [
   "PONTIVE_API_IDENTIFIER",
   "API_URL",
   "NUXT_API_URL",
+  "PONTIVE_REDIRECT_URI",
 ];
 /** What only a server may hold: never in a front-end guide. */
 const SERVER_ONLY = ["PONTIVE_CLIENT_SECRET", "PONTIVE_SESSION_SECRET"];
@@ -39,9 +40,10 @@ export function loadGuide(id) {
   if (manifest.job === "api" && !manifest.api) fail("an API guide names its api");
   const variables = [...manifest.env.variables, ...(manifest.callsApi?.variables ?? [])];
   for (const name of variables) if (!VARIABLES.includes(name)) fail(`unknown variable ${name}`);
-  if (manifest.app?.type === "spa") {
+  if (manifest.app?.type === "spa" || manifest.app?.type === "native") {
     for (const name of SERVER_ONLY) if (variables.includes(name)) fail(`${name} in a front-end guide`);
   }
+  if (manifest.app?.type === "native") checkNative(manifest, fail);
   if (!manifest.check) fail("no check settings");
   if (manifest.callsApi) {
     if (manifest.job !== "sign-in") fail("only a sign-in guide calls an API");
@@ -68,6 +70,27 @@ export function loadGuide(id) {
   const guide = { ...published, steps: readSteps(manifest.steps, "files") };
   if (manifest.callsApi) guide.callsApi = { ...manifest.callsApi, steps: readSteps(manifest.callsApi.steps, "calls-api") };
   return { guide, check };
+}
+
+/**
+ * A native guide (pontive-spec 64 D8, D9): a public client whose redirect is
+ * its bundle ID and a callback host, done in an IDE, its settings in a plist.
+ * Its steps create or replace files, since nothing checks an IDE's template.
+ */
+function checkNative(manifest, fail) {
+  const { app, env, ide, steps } = manifest;
+  if (manifest.group !== "mobile") fail("a native guide is in the mobile group");
+  if (app.platform !== "ios") fail(`platform ${app.platform}`);
+  if (!/^[a-z][a-z0-9-]*$/.test(app.callbackHost ?? "")) fail(`callbackHost ${app.callbackHost}`);
+  if (env.format !== "plist") fail("a native guide's settings are a plist");
+  if (!env.variables.includes("PONTIVE_REDIRECT_URI")) fail("a native guide's plist holds its redirect URI");
+  for (const part of ["create", "install", "run"]) {
+    if (!Array.isArray(ide?.[part]) || ide[part].length === 0) fail(`ide.${part} says nothing`);
+  }
+  if (manifest.scaffold.commands.length || manifest.install.length || manifest.run.commands.length) {
+    fail("a guide done in an IDE has no commands");
+  }
+  for (const step of steps) if (step.action === "edit") fail(`${step.path}: an edit, which nothing checks`);
 }
 
 export function loadGuides() {

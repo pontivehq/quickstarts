@@ -1,0 +1,54 @@
+{
+  "id": "ios",
+  "name": "iOS",
+  "job": "sign-in",
+  "group": "mobile",
+  "language": "swift",
+  "app": {
+    "type": "native",
+    "platform": "ios",
+    "callbackHost": "auth"
+  },
+  "scaffold": { "commands": [], "dir": "MyApp" },
+  "install": [],
+  "ide": {
+    "name": "Xcode",
+    "create": [
+      "In Xcode, choose File → New → Project, then iOS → App.",
+      "Name it MyApp, with SwiftUI as the interface. Its bundle identifier must be the one this app was created with."
+    ],
+    "install": [
+      "Choose File → Add Package Dependencies, and enter https://github.com/pontivehq/pontive-swift.",
+      "Add the Pontive library to the MyApp target."
+    ],
+    "run": [
+      "Choose an iPhone simulator or a device, and press ⌘R.",
+      "Tap Sign in: the sign-in page opens in a sheet, and closes on its own once you are signed in."
+    ]
+  },
+  "env": {
+    "file": "MyApp/Pontive.plist",
+    "format": "plist",
+    "variables": ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"],
+    "note": "Put it in the MyApp folder, beside ContentView.swift, so it is in the app. It holds nothing secret: a mobile app has no client secret."
+  },
+  "steps": [
+    {
+      "path": "MyApp/MyAppApp.swift",
+      "action": "replace",
+      "title": "Read Pontive.plist when the app starts",
+      "language": "swift"
+    },
+    {
+      "path": "MyApp/ContentView.swift",
+      "action": "replace",
+      "title": "Sign in, sign up, and show who is signed in",
+      "language": "swift"
+    }
+  ],
+  "run": { "commands": [], "url": "" },
+  "check": {
+    "productName": "MyApp",
+    "bundleId": "com.pontive.quickstarts.ios"
+  }
+}

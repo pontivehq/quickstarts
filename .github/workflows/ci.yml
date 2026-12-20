@@ -4,6 +4,7 @@ name: ci
 # @latest, the guide applied, the framework's own checks, then the app
 # signed in and out (or its API called) against a local mock issuer. No
 # credentials: the nightly check against a real instance lives elsewhere.
+# The iOS guides are built on macOS instead (scripts/check-ios.mjs).
 
 on:
   pull_request:
@@ -61,15 +62,36 @@ jobs:
       - run: npm ci
       - run: node scripts/check.mjs ${{ matrix.guide }}
 
+  # The iOS guides: Xcode's App template made with XcodeGen, the guide
+  # applied, built for the simulator in two Swift modes, then launched.
+  ios:
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: brew install xcodegen
+      - run: |
+          xcodebuild -version
+          xcodegen --version
+      - run: node scripts/check-ios.mjs
+
   # The one status the main branch requires: the package and every guide.
   check:
     if: always()
-    needs: [package, guide]
+    needs: [package, guide, ios]
     runs-on: ubuntu-latest
     steps:
       - env:
           PACKAGE: ${{ needs.package.result }}
           GUIDES: ${{ needs.guide.result }}
+          IOS: ${{ needs.ios.result }}
         run: |
-          echo "package: $PACKAGE, guides: $GUIDES"
-          test "$PACKAGE" = success && test "$GUIDES" = success
+          echo "package: $PACKAGE, guides: $GUIDES, ios: $IOS"
+          test "$PACKAGE" = success && test "$GUIDES" = success && test "$IOS" = success

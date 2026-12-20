@@ -26,5 +26,37 @@ export function withCallsApi(guide) {
 }
 
 export function envFile(guide, values) {
+  if (guide.env.format === "plist") return plist(guide.env.variables, values);
   return guide.env.variables.map((name) => `${name}=${values[name] ?? ""}`).join("\n") + "\n";
+}
+
+/** The keys pontive-swift's Configuration(plist:) reads, for each variable. */
+const PLIST_KEYS = {
+  PONTIVE_ISSUER: "Issuer",
+  PONTIVE_CLIENT_ID: "ClientID",
+  PONTIVE_REDIRECT_URI: "RedirectURI",
+};
+
+const xml = (value) =>
+  value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
+
+function plist(variables, values) {
+  const entries = variables.flatMap((name) => [
+    `\t<key>${PLIST_KEYS[name] ?? name}</key>`,
+    `\t<string>${xml(values[name] ?? "")}</string>`,
+  ]);
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    "<dict>",
+    ...entries,
+    "</dict>",
+    "</plist>",
+    "",
+  ].join("\n");
+}
+
+export function nativeRedirectUri(app, bundleId) {
+  return `${bundleId}://${app.callbackHost}`;
 }

@@ -6,7 +6,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { applyEdits, envFile, withCallsApi } from "../src/runtime.js";
+import { applyEdits, envFile, nativeRedirectUri, withCallsApi } from "../src/runtime.js";
 import { loadGuides } from "./build.mjs";
 
 const guidesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "guides");
@@ -18,9 +18,21 @@ test("every guide folder is listed once in order.json, and loads", () => {
   assert.equal(new Set(loaded).size, loaded.length);
 });
 
-test("a sign-in guide lands back on its home page after sign-out", () => {
+test("a web sign-in guide lands back on its home page after sign-out", () => {
   for (const { guide } of loadGuides()) {
-    if (guide.job === "sign-in") assert.deepEqual(guide.app.postLogoutPaths, ["/"], guide.id);
+    if (guide.job === "sign-in" && guide.app.type !== "native") assert.deepEqual(guide.app.postLogoutPaths, ["/"], guide.id);
+  }
+});
+
+test("a native guide is done in its IDE, and its plist holds no secret", () => {
+  const natives = loadGuides().filter(({ guide }) => guide.app?.type === "native");
+  assert.ok(natives.length > 0);
+  for (const { guide, check } of natives) {
+    assert.equal(guide.env.format, "plist", guide.id);
+    assert.deepEqual(guide.env.variables, ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"], guide.id);
+    assert.deepEqual([guide.scaffold.commands, guide.install, guide.run.commands], [[], [], []], guide.id);
+    for (const part of ["create", "install", "run"]) assert.ok(guide.ide[part].length > 0, `${guide.id} ide.${part}`);
+    assert.match(check.bundleId, /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/, guide.id);
   }
 });
 
@@ -61,6 +73,20 @@ test("applyEdits refuses a find that is missing or repeated", () => {
 test("envFile writes the guide's variables in order, empty when unknown", () => {
   const guide = { env: { variables: ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID"] } };
   assert.equal(envFile(guide, { PONTIVE_CLIENT_ID: "app_1" }), "PONTIVE_ISSUER=\nPONTIVE_CLIENT_ID=app_1\n");
+});
+
+test("envFile writes a plist env with the keys the Swift SDK reads, escaped", () => {
+  const guide = { env: { format: "plist", variables: ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_REDIRECT_URI"] } };
+  const out = envFile(guide, { PONTIVE_ISSUER: "https://a.test", PONTIVE_CLIENT_ID: "app_<1>&" });
+  assert.match(out, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<!DOCTYPE plist/);
+  assert.match(out, /<key>Issuer<\/key>\n\t<string>https:\/\/a\.test<\/string>/);
+  assert.match(out, /<key>ClientID<\/key>\n\t<string>app_&lt;1&gt;&amp;<\/string>/);
+  assert.match(out, /<key>RedirectURI<\/key>\n\t<string><\/string>/);
+  assert.ok(out.endsWith("</plist>\n"));
+});
+
+test("nativeRedirectUri is the bundle ID as the scheme and the callback host", () => {
+  assert.equal(nativeRedirectUri({ type: "native", platform: "ios", callbackHost: "auth" }, "com.acme.app"), "com.acme.app://auth");
 });
 
 test("withCallsApi puts the API's steps in place of the guide's, and adds its variables once", () => {

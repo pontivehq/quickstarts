@@ -605,8 +605,11 @@ function withVenv(guide) {
 
 // --- all of them -----------------------------------------------------------------
 
-// Every guide, and each sign-in guide's callsApi part as `<id>+api`.
-const targets = loadGuides().flatMap((g) => (g.guide.callsApi ? [g, { ...g, id: `${g.id}+api`, callsApi: true }] : [g]));
+// Every guide, and each sign-in guide's callsApi part as `<id>+api`. A native
+// app's guide is built on macOS instead (scripts/check-ios.mjs).
+const targets = loadGuides()
+  .filter((g) => g.guide.app?.type !== "native")
+  .flatMap((g) => (g.guide.callsApi ? [g, { ...g, id: `${g.id}+api`, callsApi: true }] : [g]));
 if (args.includes("--list")) {
   console.log(JSON.stringify(targets.map((t) => t.id)));
   process.exit(0);

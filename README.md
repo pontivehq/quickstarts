@@ -2,7 +2,7 @@
 
 The quick-start guides for [Pontive](https://pontive.com): how to add sign-in to an app, or protect an API, in each framework Pontive has an SDK for. Each guide is written once, here, and the same guide is shown in the Pontive dashboard, in the docs and by `pontive init`.
 
-Every guide is checked on every change and every day: the framework's own scaffold at its latest version, the guide applied to it, the framework's lint, type-check and build, then the app started, signed in and out (or the API called with and without a good token).
+Every guide is checked on every change and every day: the framework's own scaffold at its latest version, the guide applied to it, the framework's lint, type-check and build, then the app started, signed in and out (or the API called with and without a good token). An iOS guide is built instead: Xcode's App template, made with XcodeGen, with the guide applied, built for the simulator and launched on it.
 
 ## The guides
 
@@ -14,6 +14,7 @@ Every guide is checked on every change and every day: the framework's own scaffo
 | `nuxt` | Nuxt | Signs people in, on the server |
 | `tanstack-start` | TanStack Start | Signs people in, on the server |
 | `react-router` | React Router (framework mode) | Signs people in, on the server |
+| `ios` | iOS, SwiftUI | Signs people in, in the system browser |
 | `express` | Express | Signs people in, on the server |
 | `express-api` | Express | Accepts your app's access tokens |
 | `fastapi` | FastAPI | Signs people in, on the server |
@@ -58,6 +59,8 @@ A guide is a folder in `guides/`, listed in `guides/order.json`:
 
 An `edit` step changes a file the scaffold wrote: each `find` must occur in it exactly once. When a framework's scaffold changes, the check fails on the `find` it no longer has, and the guide is updated to follow.
 
+A native app's guide (`app.type` `native`) is done in an IDE: its `ide` says what to do in Xcode where the others have commands, and its settings are a `Pontive.plist` (`env.format` `plist`) holding the issuer, the client id and the redirect URI, the app's bundle ID as the scheme and `app.callbackHost` as the host (`nativeRedirectUri`). Its steps create or replace files; there is no `edit`, since nothing checks the IDE's template.
+
 ## Running the check
 
 ```sh
@@ -66,6 +69,7 @@ npm test                         # the guides load and keep their rules
 node scripts/check.mjs           # every guide, end to end
 node scripts/check.mjs django    # one
 node scripts/check.mjs django+api   # its callsApi part, calling a reference API
+node scripts/check-ios.mjs       # the iOS guides, on macOS with Xcode and XcodeGen
 ```
 
 It needs Node 22 or later, Python 3.10 or later and Go 1.25 or later, and no credentials: it signs in against a local mock of a Pontive instance's auth server. To check the guides against an SDK build before it's released, point the check at it:
@@ -75,6 +79,7 @@ It needs Node 22 or later, Python 3.10 or later and Go 1.25 or later, and no cre
 | `QUICKSTARTS_NPM_TARBALLS` | A folder of `@pontive/*` tarballs (`npm pack`) |
 | `QUICKSTARTS_PYTHON_WHEEL` | A `pontive` wheel |
 | `QUICKSTARTS_GO_SDK` | A checkout of `pontive-go` |
+| `QUICKSTARTS_SWIFT_SDK` | A checkout of `pontive-swift` |
 
 ## Releases
 
