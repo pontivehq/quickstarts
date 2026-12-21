@@ -21,6 +21,12 @@ on:
 permissions:
   contents: read
 
+# A newer commit on the same branch or pull request cancels the older run;
+# the daily run is in a group of its own, so a push never cancels it.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
   # The Flutter the Flutter guide is checked with, cloned at its tag: no third-party action.
   FLUTTER_VERSION: 3.50.3
@@ -30,10 +36,39 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       guides: ${{ steps.guides.outputs.guides }}
+      web: ${{ steps.scope.outputs.web }}
+      native: ${{ steps.scope.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # Which checks this change needs. A release PR changes only the changelog
+      # and the version: the package's own test and build are enough. The iOS,
+      # Android and Flutter jobs run when a native guide, their check scripts,
+      # the build or this workflow change; the daily and manual runs run all.
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
+            echo "web=true" >> "$GITHUB_OUTPUT"; echo "native=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [[ "$HEAD_REF" == release-please--* ]]; then
+            echo "web=false" >> "$GITHUB_OUTPUT"; echo "native=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "web=true" >> "$GITHUB_OUTPUT"
+          if ! changed=$(git diff --name-only "$BASE" HEAD 2>/dev/null); then
+            echo "native=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "$changed"
+          if grep -qE '^(guides/(ios|android|flutter)/|scripts/(check-(ios|android|flutter)|build)\.mjs$|package(-lock)?\.json$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
@@ -45,6 +80,7 @@ jobs:
 
   guide:
     needs: package
+    if: needs.package.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -72,6 +108,7 @@ jobs:
   # applied, built for the simulator in two Swift modes, then launched.
   ios:
     needs: package
+    if: needs.package.outputs.native == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -93,6 +130,7 @@ jobs:
   # them. Flutter is cloned: the macOS runners fetch a cache of it slower.
   flutter-ios:
     needs: package
+    if: needs.package.outputs.native == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -115,6 +153,7 @@ jobs:
   # with the SDK's own tools.
   android:
     needs: package
+    if: needs.package.outputs.native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -175,6 +214,7 @@ jobs:
   # its redirect checked in the merged manifest, and launched on an emulator.
   flutter-android:
     needs: package
+    if: needs.package.outputs.native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -207,7 +247,8 @@ jobs:
       - *emulator
       - run: node scripts/check-flutter.mjs --android
 
-  # The one status the main branch requires: the package and every guide.
+  # The one status the main branch requires: the package, and every guide this
+  # change needed (a job left out by the scope above is skipped, not failed).
   check:
     if: always()
     needs: [package, guide, ios, android, flutter-ios, flutter-android]
@@ -221,5 +262,6 @@ jobs:
           FLUTTER: ${{ needs.flutter-ios.result }} ${{ needs.flutter-android.result }}
         run: |
           echo "package: $PACKAGE, guides: $GUIDES, ios: $IOS, android: $ANDROID, flutter: $FLUTTER"
-          test "$PACKAGE" = success && test "$GUIDES" = success && test "$IOS" = success && test "$ANDROID" = success &&
-            test "$FLUTTER" = "success success"
+          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
+          test "$PACKAGE" = success && ok "$GUIDES" && ok "$IOS" && ok "$ANDROID" &&
+            for f in $FLUTTER; do ok "$f" || exit 1; done
