@@ -2,6 +2,7 @@
   "id": "ios",
   "name": "iOS",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "mobile",
   "language": "swift",
   "app": {

@@ -2,6 +2,7 @@
   "id": "go",
   "name": "Go",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "server-rendered",
   "language": "go",
   "app": {

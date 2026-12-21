@@ -2,6 +2,7 @@
   "id": "nuxt",
   "name": "Nuxt",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "full-stack",
   "language": "typescript",
   "app": {

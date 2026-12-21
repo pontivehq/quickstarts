@@ -2,6 +2,7 @@
   "id": "vue",
   "name": "Vue",
   "job": "sign-in",
+  "signIn": "embedded",
   "group": "front-end",
   "language": "typescript",
   "app": {

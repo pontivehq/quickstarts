@@ -2,6 +2,7 @@
   "id": "android",
   "name": "Android",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "mobile",
   "language": "kotlin",
   "app": {

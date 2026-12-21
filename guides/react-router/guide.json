@@ -2,6 +2,7 @@
   "id": "react-router",
   "name": "React Router",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "full-stack",
   "language": "typescript",
   "app": {

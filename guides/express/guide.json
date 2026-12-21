@@ -2,6 +2,7 @@
   "id": "express",
   "name": "Express",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "server-rendered",
   "language": "javascript",
   "app": {

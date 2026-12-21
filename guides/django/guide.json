@@ -2,6 +2,7 @@
   "id": "django",
   "name": "Django",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "server-rendered",
   "language": "python",
   "app": {

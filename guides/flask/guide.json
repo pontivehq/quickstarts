@@ -2,6 +2,7 @@
   "id": "flask",
   "name": "Flask",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "server-rendered",
   "language": "python",
   "app": { "type": "web", "port": 3000, "redirectPaths": ["/api/auth/callback"], "postLogoutPaths": ["/"] },

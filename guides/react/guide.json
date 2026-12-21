@@ -2,6 +2,7 @@
   "id": "react",
   "name": "React",
   "job": "sign-in",
+  "signIn": "embedded",
   "group": "front-end",
   "language": "typescript",
   "app": {

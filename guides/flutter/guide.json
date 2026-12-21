@@ -2,6 +2,7 @@
   "id": "flutter",
   "name": "Flutter",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "mobile",
   "language": "dart",
   "app": {

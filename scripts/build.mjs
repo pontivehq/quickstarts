@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const JOBS = ["sign-in", "api"];
+/** Where a sign-in guide's screen is: Pontive's hosted page, or PontKit's widgets on the app's own page. */
+const SIGN_IN = ["hosted", "embedded"];
 const GROUPS = ["front-end", "full-stack", "server-rendered", "mobile", "api"];
 const LANGUAGES = ["typescript", "javascript", "python", "go", "swift", "kotlin", "dart"];
 const VARIABLES = [
@@ -38,6 +40,14 @@ export function loadGuide(id) {
   if (!LANGUAGES.includes(manifest.language)) fail(`language ${manifest.language}`);
   if (manifest.job === "sign-in" && !manifest.app) fail("a sign-in guide names its app");
   if (manifest.job === "api" && !manifest.api) fail("an API guide names its api");
+  if (manifest.job === "sign-in") {
+    if (!SIGN_IN.includes(manifest.signIn)) fail(`signIn ${manifest.signIn}: hosted or embedded`);
+    // A native app's own screens are not offered (headless is deferred): it signs in on the hosted page.
+    if (manifest.app?.type === "native" && manifest.signIn !== "hosted") fail("a native guide signs in on the hosted page");
+    if (manifest.framework !== undefined && !/^[a-z][a-z0-9-]*$/.test(manifest.framework)) fail(`framework ${manifest.framework}`);
+  } else if (manifest.signIn !== undefined || manifest.framework !== undefined) {
+    fail("only a sign-in guide has signIn and framework");
+  }
   const variables = [...manifest.env.variables, ...(manifest.callsApi?.variables ?? [])];
   for (const name of variables) if (!VARIABLES.includes(name)) fail(`unknown variable ${name}`);
   if (manifest.app?.type === "spa" || manifest.app?.type === "native") {
@@ -67,6 +77,8 @@ export function loadGuide(id) {
     });
 
   const { check, ...published } = manifest;
+  // A sign-in guide's framework is its own id unless it is another way to sign in to one listed before it.
+  if (manifest.job === "sign-in") published.framework = manifest.framework ?? id;
   const guide = { ...published, steps: readSteps(manifest.steps, "files") };
   if (manifest.callsApi) guide.callsApi = { ...manifest.callsApi, steps: readSteps(manifest.callsApi.steps, "calls-api") };
   return { guide, check };
@@ -130,7 +142,38 @@ function checkFlutter(manifest, fail) {
 
 export function loadGuides() {
   const order = JSON.parse(readFileSync(join(root, "guides", "order.json"), "utf8"));
-  return order.map((id) => ({ id, ...loadGuide(id) }));
+  const loaded = order.map((id) => ({ id, ...loadGuide(id) }));
+  checkWays(loaded.map(({ guide }) => guide));
+  return loaded;
+}
+
+/**
+ * A framework's ways to sign in (pontive-spec 61 §7.3): its own guide, whose id
+ * is the framework's, and at most one more, signing in the other way, listed
+ * after it. Both are for the same app, so one app created for the framework
+ * works with either guide: the same type, port and paths.
+ */
+function checkWays(guides) {
+  const seen = new Map();
+  for (const guide of guides) {
+    if (guide.job !== "sign-in") continue;
+    const fail = (message) => {
+      throw new Error(`guides/${guide.id}: ${message}`);
+    };
+    const first = seen.get(guide.framework);
+    if (!first) {
+      if (guide.framework !== guide.id) fail(`framework ${guide.framework} is not a sign-in guide listed before it`);
+      seen.set(guide.framework, guide);
+      continue;
+    }
+    if (first.signIn === guide.signIn) fail(`${guide.framework} already has a ${guide.signIn} guide, ${first.id}`);
+    if (guide.id !== `${guide.framework}-${guide.signIn}`) fail(`its id is ${guide.framework}-${guide.signIn}`);
+    for (const key of ["name", "group", "language"]) {
+      if (guide[key] !== first[key]) fail(`${key} ${JSON.stringify(guide[key])}, not ${first.id}'s ${JSON.stringify(first[key])}`);
+    }
+    if (JSON.stringify(guide.app) !== JSON.stringify(first.app)) fail(`its app is not ${first.id}'s: one app serves both ways`);
+    if (Boolean(guide.callsApi) !== Boolean(first.callsApi)) fail(`callsApi where ${first.id} ${first.callsApi ? "has one" : "has none"}`);
+  }
 }
 
 function build() {
@@ -143,6 +186,13 @@ function build() {
     `${runtime}\nexport const guides = Object.freeze(${JSON.stringify(guides, null, 2)});\n\n` +
       "export function guide(id, options = {}) {\n" +
       "  const found = guides.find((g) => g.id === id);\n" +
+      "  return found && options.callsApi ? withCallsApi(found) : found;\n" +
+      "}\n\n" +
+      "export function signInWays(framework) {\n" +
+      "  return guides.filter((g) => g.job === \"sign-in\" && g.framework === framework).map((g) => g.signIn);\n" +
+      "}\n\n" +
+      "export function signInGuide(framework, signIn, options = {}) {\n" +
+      "  const found = guides.find((g) => g.job === \"sign-in\" && g.framework === framework && (signIn ? g.signIn === signIn : g.id === framework));\n" +
       "  return found && options.callsApi ? withCallsApi(found) : found;\n" +
       "}\n",
   );

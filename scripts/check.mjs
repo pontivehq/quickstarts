@@ -199,6 +199,17 @@ async function signedOutProbes(base, check, page) {
   }
 }
 
+/**
+ * An embedded guide's own sign-in page, signed out: it answers with
+ * PontKit's sign-in widget. The mock issuer runs no flow, so the sign-in
+ * itself is checked through the SDK's login route, which every server app
+ * keeps; against a real instance it is signed in on the page.
+ */
+async function ownSignInPageProbes(base, check) {
+  const own = await http("GET", `${base}${check.signInPage}`, { headers: NAVIGATE });
+  expect(own.status === 200 && own.text.includes(check.widget), `signed out, ${check.signInPage} should show the sign-in widget (${check.widget}): ${own.status} ${own.text.slice(0, 300)}`);
+}
+
 /** The app's request to the issuer's authorize: PKCE S256, state and nonce, and for your API its resource and read scope. */
 function authorizeProbes(authorize, issuer, callsApi) {
   expect(authorize && authorize.origin === issuer && authorize.pathname === "/oauth2/authorize", `sign-in should go to the issuer's authorize: ${authorize}`);
@@ -215,7 +226,7 @@ function signedInText(check, user) {
   return check.signedIn.replaceAll(TEST_USER.email, user.email);
 }
 
-async function signInGuide(base, check, issuer, callsApi) {
+async function signInGuide(base, check, issuer, callsApi, embedded) {
   const jar = new Jar();
   const page = async (path) => {
     const res = await http("GET", `${base}${path}`, { headers: { ...NAVIGATE, cookie: jar.header() } });
@@ -224,6 +235,7 @@ async function signInGuide(base, check, issuer, callsApi) {
   };
 
   await signedOutProbes(base, check, page);
+  if (embedded) await ownSignInPageProbes(base, check);
 
   // The hosted sign-in, through its redirects.
   const login = await page(check.signIn ?? "/api/auth/login");
@@ -276,8 +288,9 @@ async function signInGuide(base, check, issuer, callsApi) {
  * in a browser the app's sign-in, the hosted page with the run's user, back
  * signed in, and the page's own Sign out through the issuer's logout.
  */
-async function realSignInGuide(base, check, issuer, callsApi, shot) {
+async function realSignInGuide(base, check, issuer, callsApi, shot, embedded) {
   await signedOutProbes(base, check, (path) => http("GET", `${base}${path}`, { headers: NAVIGATE }));
+  if (embedded) await ownSignInPageProbes(base, check);
 
   const { describePage, openBrowser, signIn, textOf, textWith } = await import("./browser.mjs");
   const { page, close } = await openBrowser();
@@ -288,9 +301,16 @@ async function realSignInGuide(base, check, issuer, callsApi, shot) {
   });
   const user = issuer.user;
   try {
-    await page.goto(`${base}${check.signIn ?? "/api/auth/login"}`);
-    await signIn(page, user, (u) => u.origin === base && !/\/callback\b/.test(u.pathname), shot);
-    authorizeProbes(seen.find((u) => u.pathname === "/oauth2/authorize"), issuer.issuer, callsApi);
+    if (embedded) {
+      // On the app's own page: the server pushes the request, so the browser never visits authorize.
+      await page.goto(`${base}${check.signInPage}`);
+      await signIn(page, user, (u) => u.origin === base && u.pathname !== check.signInPage && !/\/callback\b/.test(u.pathname), shot);
+      expect(!seen.some((u) => u.pathname === "/oauth2/authorize"), "an embedded sign-in should not visit the issuer's authorize");
+    } else {
+      await page.goto(`${base}${check.signIn ?? "/api/auth/login"}`);
+      await signIn(page, user, (u) => u.origin === base && !/\/callback\b/.test(u.pathname), shot);
+      authorizeProbes(seen.find((u) => u.pathname === "/oauth2/authorize"), issuer.issuer, callsApi);
+    }
 
     await page.goto(`${base}/`);
     const home = await textWith(page, signedInText(check, user));
@@ -314,10 +334,15 @@ async function realSignInGuide(base, check, issuer, callsApi, shot) {
     const before = seen.length;
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await until(async () => {
+      // An embedded session is ended by revoking its refresh token: no browser holds it at the issuer, so no logout page.
       const logout = seen.slice(before).find((u) => u.pathname === "/oauth2/logout");
-      if (!logout || new URL(page.url()).origin !== base) return null;
-      const back = logout.searchParams.get("post_logout_redirect_uri");
-      expect(back === `${base}/`, `sign-out should land on the home page: ${back}`);
+      if ((!embedded && !logout) || new URL(page.url()).origin !== base) return null;
+      if (embedded) {
+        expect(!logout, "an embedded sign-in's sign-out should not visit the issuer's logout");
+      } else {
+        const back = logout.searchParams.get("post_logout_redirect_uri");
+        expect(back === `${base}/`, `sign-out should land on the home page: ${back}`);
+      }
       return (await textOf(page).catch(() => "")).includes(check.signedOut) || null;
     }, () => `signed out, back on / saying "${check.signedOut}" (at ${page.url()}, issuer: ${seen.slice(before).map((u) => u.pathname).join(", ") || "not reached"})`);
   } catch (err) {
@@ -342,7 +367,7 @@ async function until(probe, describe) {
   }
 }
 
-async function spaGuide(base, check, issuer, project, callsApi, clientId, shot) {
+async function spaGuide(base, check, issuer, project, callsApi, clientId, shot, hosted) {
   const page = await http("GET", `${base}/`, { headers: NAVIGATE });
   expect(page.status === 200, `/ should answer: ${page.status}`);
   // The dev and preview servers' proxy reaches the issuer.
@@ -365,7 +390,50 @@ async function spaGuide(base, check, issuer, project, callsApi, clientId, shot) 
       `${callsApi.proxy} should reach your API through the dev server: ${reached.status} ${JSON.stringify(calls)}`,
     );
   }
-  if (issuer.user) await realSpaSignIn(base, issuer, callsApi, shot);
+  if (issuer.user) await (hosted ? realSpaHostedSignIn(base, check, issuer, callsApi, shot) : realSpaSignIn(base, issuer, callsApi, shot));
+}
+
+/**
+ * A single-page app signing in on the hosted page, against a real instance, in
+ * a browser: signed out, / offers Sign in, which sends the browser to the
+ * issuer's authorize (PKCE S256, state, and for your API its resource and read
+ * scope); the run's user signs in there and lands back on the app, where the
+ * account menu names them (and with your API, the page shows its answer); its
+ * Sign out returns to the app, signed out.
+ */
+async function realSpaHostedSignIn(base, check, issuer, callsApi, shot) {
+  const { describePage, openBrowser, signIn, textWith } = await import("./browser.mjs");
+  const { page, close } = await openBrowser();
+  const user = issuer.user;
+  const seen = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (u.origin === issuer.issuer) seen.push(u);
+  });
+  try {
+    await page.goto(`${base}/`);
+    await page.getByRole("button", { name: check.signedOut, exact: true }).click();
+    const before = callsApi?.api.calls.length ?? 0;
+    await signIn(page, user, (u) => u.origin === base, shot);
+    authorizeProbes(seen.find((u) => u.pathname === "/oauth2/authorize"), issuer.issuer, callsApi);
+    await page.locator("[data-pont-account-menu-user][data-place=trigger]").filter({ hasText: user.email }).waitFor({ timeout: 30_000 });
+    if (callsApi) {
+      const text = await textWith(page, "caller");
+      const calls = callsApi.api.calls.slice(before);
+      expect(calls.some((c) => c.status === 200), `signed in, the page should call your API with a token for it: ${JSON.stringify(calls)}`);
+      expect(text.includes("caller"), `signed in, the page should show your API's answer: ${text.slice(0, 400)}`);
+    }
+
+    await page.locator("[data-pont-account-menu-user][data-place=trigger]").click();
+    await page.getByText("Sign out", { exact: true }).click();
+    await page.getByRole("button", { name: check.signedOut, exact: true }).waitFor({ timeout: 30_000 });
+    expect(new URL(page.url()).origin === base, `signed out, back on the app: ${page.url()}`);
+  } catch (err) {
+    if (!err.message.includes(" at http")) err.message += ` ${await describePage(page, shot)}`;
+    throw err;
+  } finally {
+    await close();
+  }
 }
 
 /**
@@ -446,8 +514,9 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
     }
 
     step("apply");
-    // A real instance's app for a sign-in guide (a +api check signs in with its guide's); an API guide has none.
-    const client = (guide.job !== "api" && issuer.client?.(id.replace(/\+api$/, ""))) || { clientId: MOCK_CLIENT_ID };
+    // A real instance's app for a sign-in guide, its framework's: one app serves both ways to sign in, and a
+    // +api check signs in with its guide's. An API guide has none.
+    const client = (guide.job !== "api" && issuer.client?.(guide.framework)) || { clientId: MOCK_CLIENT_ID };
     const values = {
       PONTIVE_ISSUER: issuer.issuer,
       PONTIVE_CLIENT_ID: client.clientId,
@@ -481,9 +550,9 @@ async function checkGuide({ id, guide: base, check, callsApi }, issuer, api) {
       const real = Boolean(issuer.user);
       at = guide.job === "api" ? "calling the API" : real ? "signing in for real" : "signing in";
       if (guide.job === "api") await apiGuide(base, guide, issuer.mintFor?.(id) ?? issuer.mint, issuer.elsewhere ?? "api://elsewhere");
-      else if (guide.app.type === "spa") await spaGuide(base, check, issuer, project, callsApi ? { proxy: check.callsApi.proxy, api } : null, client.clientId, id.replace("+", "-"));
-      else if (real) await realSignInGuide(base, check, issuer, callsApi ? { page: check.callsApi.page, api } : null, id.replace("+", "-"));
-      else await signInGuide(base, check, issuer.issuer, callsApi ? { page: check.callsApi.page, api } : null);
+      else if (guide.app.type === "spa") await spaGuide(base, check, issuer, project, callsApi ? { proxy: check.callsApi.proxy, api } : null, client.clientId, id.replace("+", "-"), guide.signIn === "hosted");
+      else if (real) await realSignInGuide(base, check, issuer, callsApi ? { page: check.callsApi.page, api } : null, id.replace("+", "-"), guide.signIn === "embedded");
+      else await signInGuide(base, check, issuer.issuer, callsApi ? { page: check.callsApi.page, api } : null, guide.signIn === "embedded");
     } catch (err) {
       err.message += `\n--- the app's output ---\n${app.output().slice(-3000)}`;
       throw err;

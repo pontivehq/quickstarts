@@ -2,6 +2,7 @@
   "id": "nextjs",
   "name": "Next.js",
   "job": "sign-in",
+  "signIn": "hosted",
   "group": "full-stack",
   "language": "typescript",
   "app": {

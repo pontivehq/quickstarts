@@ -6,6 +6,13 @@
 /** Signs people in (job 1, or a client platform), or protects the developer's API (job 2). */
 export type GuideJob = "sign-in" | "api";
 
+/**
+ * Where a sign-in guide's screen is (pontive-spec 61 §7.3): `hosted`, Pontive
+ * Hosted Sign-in, the instance's own page, which the app sends the browser to
+ * and back; `embedded`, PontKit Embedded Widgets, `<Signin>` and `<Signup>` on
+ * the app's own pages. A native guide is `hosted`.
+ */
+export type GuideSignIn = "hosted" | "embedded";
 /** Where the quick start lists it. */
 export type GuideGroup = "front-end" | "full-stack" | "server-rendered" | "mobile" | "api";
 
@@ -69,6 +76,14 @@ export interface Guide {
   /** The framework, as a developer names it. */
   name: string;
   job: GuideJob;
+  /**
+   * Sign-in guides: the framework it is for, the id of that framework's own
+   * guide. A framework with two ways to sign in has a second guide,
+   * `{framework}-{signIn}`, for the same app ({@link signInGuide}).
+   */
+  framework?: string;
+  /** Sign-in guides: where the sign-in screen is. */
+  signIn?: GuideSignIn;
   group: GuideGroup;
   language: GuideLanguage;
   /** Sign-in guides: the Pontive app the guide needs. */
@@ -160,6 +175,24 @@ export declare const guides: readonly Guide[];
  * reads when the app calls the developer's API ({@link withCallsApi}).
  */
 export declare function guide(id: string, options?: { callsApi?: boolean }): Guide | undefined;
+
+/**
+ * The ways a framework signs in, its own guide's first: `["hosted", "embedded"]`
+ * where it has a guide for each. Empty for a framework with no sign-in guide.
+ */
+export declare function signInWays(framework: string): GuideSignIn[];
+
+/**
+ * A framework's sign-in guide for that way, or with none, the framework's own
+ * guide; undefined when it has none that way. Both of a framework's guides are
+ * for the same app: one app created for the framework works with either. With
+ * `callsApi`, as {@link guide}.
+ */
+export declare function signInGuide(
+  framework: string,
+  signIn?: GuideSignIn,
+  options?: { callsApi?: boolean },
+): Guide | undefined;
 
 /**
  * The guide as it reads when the app calls the developer's API: its env file
