@@ -1,0 +1,14 @@
+{% if error %}<p>Sign-in failed: {{ error }}</p>{% endif %}
+<pont-provider id="pontive">
+  {% if widget == "signup" %}<pont-signup></pont-signup>{% else %}<pont-signin></pont-signin>{% endif %}
+</pont-provider>
+{{ props|json_script:"pontive-props" }}
+{# The browser SDK holds no session here: it only runs the flow, which ends in a code for /api/auth/callback. #}
+<script type="module">
+  import { loadWebComponents } from "https://cdn.jsdelivr.net/npm/@pontive/pontkit-loader@1.33.37/+esm";
+  import { Auth } from "https://cdn.jsdelivr.net/npm/@pontive/oidc-client@1.17.5/+esm";
+
+  const props = JSON.parse(document.getElementById("pontive-props").textContent);
+  await loadWebComponents({ domain: props.domain });
+  Object.assign(document.getElementById("pontive"), props, { sdk: Auth });
+</script>

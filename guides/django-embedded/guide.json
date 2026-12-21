@@ -1,0 +1,184 @@
+{
+  "id": "django-embedded",
+  "name": "Django",
+  "job": "sign-in",
+  "framework": "django",
+  "signIn": "embedded",
+  "group": "server-rendered",
+  "language": "python",
+  "app": {
+    "type": "web",
+    "port": 8000,
+    "redirectPaths": [
+      "/api/auth/callback"
+    ],
+    "postLogoutPaths": [
+      "/"
+    ]
+  },
+  "scaffold": {
+    "commands": [
+      "mkdir my-app",
+      "cd my-app",
+      "python3 -m venv .venv",
+      "source .venv/bin/activate",
+      "pip install django",
+      "django-admin startproject mysite ."
+    ],
+    "dir": "my-app"
+  },
+  "install": [
+    "pip install \"pontive[django]\" python-dotenv"
+  ],
+  "env": {
+    "file": ".env.local",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_CLIENT_ID",
+      "PONTIVE_CLIENT_SECRET",
+      "PONTIVE_SESSION_SECRET"
+    ],
+    "note": "Loaded by python-dotenv in settings.py."
+  },
+  "steps": [
+    {
+      "path": "mysite/settings.py",
+      "action": "edit",
+      "title": "Add Pontive's middleware, name your own sign-in pages, and sign every view in",
+      "language": "python",
+      "edits": [
+        {
+          "find": "from pathlib import Path",
+          "replace": "from pathlib import Path\n\nfrom dotenv import load_dotenv"
+        },
+        {
+          "find": "BASE_DIR = Path(__file__).resolve().parent.parent",
+          "replace": "BASE_DIR = Path(__file__).resolve().parent.parent\n\nload_dotenv(BASE_DIR / '.env.local')"
+        },
+        {
+          "find": "    'django.contrib.auth.middleware.AuthenticationMiddleware',\n",
+          "replace": "    'django.contrib.auth.middleware.AuthenticationMiddleware',\n    'pontive.django.PontiveMiddleware',\n    'django.contrib.auth.middleware.LoginRequiredMiddleware',\n"
+        },
+        {
+          "find": "ROOT_URLCONF = 'mysite.urls'",
+          "replace": "# Signed-out visitors start Pontive's sign-in, and come back.\nLOGIN_URL = '/api/auth/login'\n\n# People sign in on your own /login and /signup pages, with Pontive's widgets.\nPONTIVE = {'sign_in_path': '/login', 'sign_up_path': '/signup'}\n\nROOT_URLCONF = 'mysite.urls'"
+        },
+        {
+          "find": "'DIRS': [],",
+          "replace": "'DIRS': [BASE_DIR / 'templates'],"
+        }
+      ]
+    },
+    {
+      "path": "mysite/views.py",
+      "action": "create",
+      "title": "Add the pages, your sign-in and sign-up pages too",
+      "language": "python"
+    },
+    {
+      "path": "templates/home.html",
+      "action": "create",
+      "title": "Show who is signed in, with a link to your sign-in page",
+      "language": "html"
+    },
+    {
+      "path": "templates/account.html",
+      "action": "create",
+      "title": "A page for signed-in users only",
+      "language": "html"
+    },
+    {
+      "path": "templates/widget.html",
+      "action": "create",
+      "title": "Sign in and sign up on your own pages, with Pontive's widgets",
+      "language": "html"
+    },
+    {
+      "path": "mysite/urls.py",
+      "action": "edit",
+      "title": "Route the pages",
+      "language": "python",
+      "edits": [
+        {
+          "find": "from django.urls import path\n",
+          "replace": "from django.urls import path\n\nfrom . import views\n"
+        },
+        {
+          "find": "urlpatterns = [\n",
+          "replace": "urlpatterns = [\n    path('', views.home),\n    path('login', views.login),\n    path('signup', views.signup),\n    path('account', views.account),\n"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "commands": [
+      "python manage.py migrate",
+      "python manage.py runserver"
+    ],
+    "url": "http://localhost:8000"
+  },
+  "callsApi": {
+    "variables": [
+      "PONTIVE_API_IDENTIFIER",
+      "API_URL"
+    ],
+    "steps": [
+      {
+        "path": "mysite/settings.py",
+        "action": "edit",
+        "title": "Add Pontive's middleware, name your own sign-in pages, sign every view in, and sign in for your API",
+        "language": "python",
+        "edits": [
+          {
+            "find": "from pathlib import Path",
+            "replace": "import os\nfrom pathlib import Path\n\nfrom dotenv import load_dotenv\nfrom pontive import Api"
+          },
+          {
+            "find": "BASE_DIR = Path(__file__).resolve().parent.parent",
+            "replace": "BASE_DIR = Path(__file__).resolve().parent.parent\n\nload_dotenv(BASE_DIR / '.env.local')"
+          },
+          {
+            "find": "    'django.contrib.auth.middleware.AuthenticationMiddleware',\n",
+            "replace": "    'django.contrib.auth.middleware.AuthenticationMiddleware',\n    'pontive.django.PontiveMiddleware',\n    'django.contrib.auth.middleware.LoginRequiredMiddleware',\n"
+          },
+          {
+            "find": "ROOT_URLCONF = 'mysite.urls'",
+            "replace": "# Signed-out visitors start Pontive's sign-in, and come back.\nLOGIN_URL = '/api/auth/login'\n\n# People sign in on your own /login and /signup pages, with Pontive's widgets.\n# Sign-in also asks for your API's read scope, so the session's access token is addressed to it.\nPONTIVE = {\n    'sign_in_path': '/login',\n    'sign_up_path': '/signup',\n    'api': Api(resource=os.environ['PONTIVE_API_IDENTIFIER'], scopes=['read']),\n}\n\nROOT_URLCONF = 'mysite.urls'"
+          },
+          {
+            "find": "'DIRS': [],",
+            "replace": "'DIRS': [BASE_DIR / 'templates'],"
+          }
+        ]
+      },
+      {
+        "path": "mysite/views.py",
+        "action": "create",
+        "title": "Add the pages, your sign-in and sign-up pages too, the account page calling your API",
+        "language": "python"
+      },
+      {
+        "path": "templates/account.html",
+        "action": "create",
+        "title": "A page for signed-in users only, with your API's answer",
+        "language": "html"
+      }
+    ]
+  },
+  "check": {
+    "callsApi": {
+      "page": "/account"
+    },
+    "verify": [
+      "python manage.py check",
+      "python manage.py migrate -v 0"
+    ],
+    "start": "python manage.py runserver 127.0.0.1:$PORT --noreload",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com",
+    "protected": "/account",
+    "protectedFetch": 302,
+    "signInPage": "/login",
+    "widget": "pont-signin"
+  }
+}

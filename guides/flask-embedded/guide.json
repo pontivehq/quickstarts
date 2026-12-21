@@ -1,0 +1,83 @@
+{
+  "id": "flask-embedded",
+  "name": "Flask",
+  "job": "sign-in",
+  "framework": "flask",
+  "signIn": "embedded",
+  "group": "server-rendered",
+  "language": "python",
+  "app": {
+    "type": "web",
+    "port": 3000,
+    "redirectPaths": [
+      "/api/auth/callback"
+    ],
+    "postLogoutPaths": [
+      "/"
+    ]
+  },
+  "scaffold": {
+    "commands": [
+      "mkdir my-app",
+      "cd my-app",
+      "python3 -m venv .venv",
+      "source .venv/bin/activate"
+    ],
+    "dir": "my-app"
+  },
+  "install": [
+    "pip install flask \"pontive[flask]\" python-dotenv"
+  ],
+  "env": {
+    "file": ".env.local",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_CLIENT_ID",
+      "PONTIVE_CLIENT_SECRET",
+      "PONTIVE_SESSION_SECRET"
+    ],
+    "note": "Loaded by python-dotenv when the app starts."
+  },
+  "steps": [
+    {
+      "path": "app.py",
+      "action": "create",
+      "title": "Sign people in on your own pages, and show who is signed in",
+      "language": "python"
+    }
+  ],
+  "run": {
+    "commands": [
+      "flask --app app run --debug --port 3000"
+    ],
+    "url": "http://localhost:3000"
+  },
+  "callsApi": {
+    "variables": [
+      "PONTIVE_API_IDENTIFIER",
+      "API_URL"
+    ],
+    "steps": [
+      {
+        "path": "app.py",
+        "action": "create",
+        "title": "Sign in on your own pages and for your API too, and call it as the signed-in user",
+        "language": "python"
+      }
+    ]
+  },
+  "check": {
+    "callsApi": {
+      "page": "/account"
+    },
+    "verify": [
+      "python -m py_compile app.py"
+    ],
+    "start": "flask --app app run --port $PORT --host 127.0.0.1",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com",
+    "protected": "/account",
+    "signInPage": "/login",
+    "widget": "pont-signin"
+  }
+}
