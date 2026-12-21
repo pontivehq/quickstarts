@@ -1,0 +1,160 @@
+{
+  "id": "react-router-embedded",
+  "name": "React Router",
+  "job": "sign-in",
+  "framework": "react-router",
+  "signIn": "embedded",
+  "group": "full-stack",
+  "language": "typescript",
+  "app": {
+    "type": "web",
+    "port": 5173,
+    "redirectPaths": [
+      "/api/auth/callback"
+    ],
+    "postLogoutPaths": [
+      "/"
+    ]
+  },
+  "scaffold": {
+    "commands": [
+      "npx create-react-router@latest my-app --yes",
+      "cd my-app"
+    ],
+    "dir": "my-app"
+  },
+  "install": [
+    "npm install @pontive/react-router"
+  ],
+  "env": {
+    "file": ".env",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_CLIENT_ID",
+      "PONTIVE_CLIENT_SECRET",
+      "PONTIVE_SESSION_SECRET"
+    ],
+    "note": "Read by the server only: the browser gets who is signed in, never a token or a secret."
+  },
+  "steps": [
+    {
+      "path": "app/root.tsx",
+      "action": "edit",
+      "title": "Keep each request's session fresh, with your own sign-in pages, and add the provider",
+      "language": "tsx",
+      "edits": [
+        {
+          "find": "import type { Route } from \"./+types/root\";\n",
+          "replace": "import { PontiveProvider } from \"@pontive/react-router\";\nimport { getPontive, pontiveMiddleware } from \"@pontive/react-router/server\";\n\nimport type { Route } from \"./+types/root\";\n"
+        },
+        {
+          "find": "export function Layout({ children }: { children: React.ReactNode }) {\n",
+          "replace": "// A fresh session for every request, for the loaders and actions below.\n// People sign in on your own /login and /signup pages, with Pontive's widgets.\nexport const middleware: Route.MiddlewareFunction[] = [\n  pontiveMiddleware({ signInPath: \"/login\", signUpPath: \"/signup\" }),\n];\n\n// Who is signed in, for the provider: on the server and in the browser alike.\nexport async function loader({ context }: Route.LoaderArgs) {\n  return { pontive: await getPontive(context) };\n}\n\nexport function Layout({ children }: { children: React.ReactNode }) {\n"
+        },
+        {
+          "find": "export default function App() {\n  return <Outlet />;\n}\n",
+          "replace": "export default function App({ loaderData }: Route.ComponentProps) {\n  return (\n    <PontiveProvider {...loaderData.pontive}>\n      <Outlet />\n    </PontiveProvider>\n  );\n}\n"
+        }
+      ]
+    },
+    {
+      "path": "app/routes.ts",
+      "action": "edit",
+      "title": "Add the auth routes and your sign-in pages",
+      "language": "typescript",
+      "edits": [
+        {
+          "find": "import { type RouteConfig, index } from \"@react-router/dev/routes\";\n",
+          "replace": "import { type RouteConfig, index, route } from \"@react-router/dev/routes\";\n"
+        },
+        {
+          "find": "export default [index(\"routes/home.tsx\")] satisfies RouteConfig;\n",
+          "replace": "export default [\n  index(\"routes/home.tsx\"),\n  // Sign-in, its callback, sign-out and the widgets' calls: app/routes/auth.ts.\n  route(\"api/auth/*\", \"routes/auth.ts\"),\n  // Your own sign-in and sign-up pages.\n  route(\"login\", \"routes/login.tsx\"),\n  route(\"signup\", \"routes/signup.tsx\"),\n] satisfies RouteConfig;\n"
+        }
+      ]
+    },
+    {
+      "path": "app/routes/auth.ts",
+      "action": "create",
+      "title": "Answer the auth routes, which also carry the widgets' calls",
+      "language": "typescript"
+    },
+    {
+      "path": "app/routes/login.tsx",
+      "action": "create",
+      "title": "Sign in on your own page",
+      "language": "tsx"
+    },
+    {
+      "path": "app/routes/signup.tsx",
+      "action": "create",
+      "title": "Sign up on your own page",
+      "language": "tsx"
+    },
+    {
+      "path": "app/routes/home.tsx",
+      "action": "replace",
+      "title": "Show who is signed in, with a link to your sign-in page",
+      "language": "tsx"
+    }
+  ],
+  "callsApi": {
+    "variables": [
+      "PONTIVE_API_IDENTIFIER",
+      "API_URL"
+    ],
+    "steps": [
+      {
+        "path": "app/root.tsx",
+        "action": "edit",
+        "title": "Keep each request's session fresh, with your own sign-in pages, signing in for your API too, and add the provider",
+        "language": "tsx",
+        "edits": [
+          {
+            "find": "import type { Route } from \"./+types/root\";\n",
+            "replace": "import { PontiveProvider } from \"@pontive/react-router\";\nimport { getPontive, pontiveMiddleware } from \"@pontive/react-router/server\";\n\nimport type { Route } from \"./+types/root\";\n"
+          },
+          {
+            "find": "export function Layout({ children }: { children: React.ReactNode }) {\n",
+            "replace": "// A fresh session for every request, for the loaders and actions below.\n// People sign in on your own /login and /signup pages; sign-in also asks\n// for your API's read scope, so the session's access token is addressed\n// to your API (PONTIVE_API_IDENTIFIER).\nexport const middleware: Route.MiddlewareFunction[] = [\n  pontiveMiddleware({\n    signInPath: \"/login\",\n    signUpPath: \"/signup\",\n    api: { scopes: [\"read\"] },\n  }),\n];\n\n// Who is signed in, for the provider: on the server and in the browser alike.\nexport async function loader({ context }: Route.LoaderArgs) {\n  return { pontive: await getPontive(context) };\n}\n\nexport function Layout({ children }: { children: React.ReactNode }) {\n"
+          },
+          {
+            "find": "export default function App() {\n  return <Outlet />;\n}\n",
+            "replace": "export default function App({ loaderData }: Route.ComponentProps) {\n  return (\n    <PontiveProvider {...loaderData.pontive}>\n      <Outlet />\n    </PontiveProvider>\n  );\n}\n"
+          }
+        ]
+      },
+      {
+        "path": "app/routes/home.tsx",
+        "action": "replace",
+        "title": "Call your API as the signed-in user, from the page's loader",
+        "language": "tsx"
+      }
+    ]
+  },
+  "run": {
+    "commands": [
+      "npm run dev"
+    ],
+    "url": "http://localhost:5173"
+  },
+  "check": {
+    "callsApi": {
+      "page": "/"
+    },
+    "scaffold": [
+      "npx --yes create-react-router@latest my-app --yes --no-git-init --no-agent-skills --no-install --package-manager npm",
+      "cd my-app",
+      "npm install --no-audit --no-fund"
+    ],
+    "verify": [
+      "npm run typecheck",
+      "npm run build"
+    ],
+    "start": "HOST=127.0.0.1 node --env-file=.env node_modules/@react-router/serve/bin.cjs ./build/server/index.js",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com",
+    "signInPage": "/login",
+    "widget": "pont-signin"
+  }
+}

@@ -164,7 +164,7 @@ test("every callsApi part signs in for the API from its identifier and calls API
   for (const { guide } of loadGuides()) {
     if (!guide.callsApi) continue;
     // Nuxt's runtime config reads the address as NUXT_API_URL (apiUrl).
-    const url = guide.id === "nuxt" ? "NUXT_API_URL" : "API_URL";
+    const url = guide.framework === "nuxt" ? "NUXT_API_URL" : "API_URL";
     assert.deepEqual(guide.callsApi.variables, ["PONTIVE_API_IDENTIFIER", url], guide.id);
     const text = guide.callsApi.steps.map((s) => s.content ?? s.edits.map((e) => e.replace).join("\n")).join("\n");
     assert.match(text, /PONTIVE_API_IDENTIFIER/, guide.id);

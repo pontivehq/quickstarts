@@ -1,0 +1,150 @@
+{
+  "id": "tanstack-start-embedded",
+  "name": "TanStack Start",
+  "job": "sign-in",
+  "framework": "tanstack-start",
+  "signIn": "embedded",
+  "group": "full-stack",
+  "language": "typescript",
+  "app": {
+    "type": "web",
+    "port": 3000,
+    "redirectPaths": [
+      "/api/auth/callback"
+    ],
+    "postLogoutPaths": [
+      "/"
+    ]
+  },
+  "scaffold": {
+    "commands": [
+      "npx @tanstack/cli@latest create my-app --framework React --blank --package-manager npm",
+      "cd my-app"
+    ],
+    "dir": "my-app"
+  },
+  "install": [
+    "npm install @pontive/tanstack-start"
+  ],
+  "env": {
+    "file": ".env.local",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_CLIENT_ID",
+      "PONTIVE_CLIENT_SECRET",
+      "PONTIVE_SESSION_SECRET"
+    ],
+    "note": "Read by the server only: the browser gets who is signed in, never a token or a secret."
+  },
+  "steps": [
+    {
+      "path": "src/start.ts",
+      "action": "create",
+      "title": "Add Pontive's request middleware, with your own sign-in pages",
+      "language": "typescript"
+    },
+    {
+      "path": "src/routes/__root.tsx",
+      "action": "edit",
+      "title": "Load who is signed in for every route, and add the provider",
+      "language": "tsx",
+      "edits": [
+        {
+          "find": "import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'\n",
+          "replace": "import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'\nimport { PontiveProvider, getPontive } from '@pontive/tanstack-start'\n"
+        },
+        {
+          "find": "export const Route = createRootRoute({\n",
+          "replace": "export const Route = createRootRoute({\n  // Who is signed in, in every route's context, on the server and in the browser.\n  beforeLoad: async () => ({ pontive: await getPontive() }),\n"
+        },
+        {
+          "find": "  shellComponent: RootDocument,\n})\n",
+          "replace": "  shellComponent: RootDocument,\n  component: RootComponent,\n})\n\nfunction RootComponent() {\n  const { pontive } = Route.useRouteContext()\n\n  return (\n    <PontiveProvider {...pontive}>\n      <Outlet />\n    </PontiveProvider>\n  )\n}\n"
+        }
+      ]
+    },
+    {
+      "path": "src/routes/login.tsx",
+      "action": "create",
+      "title": "Sign in on your own page",
+      "language": "tsx"
+    },
+    {
+      "path": "src/routes/signup.tsx",
+      "action": "create",
+      "title": "Sign up on your own page",
+      "language": "tsx"
+    },
+    {
+      "path": "src/routes/index.tsx",
+      "action": "replace",
+      "title": "Show who is signed in, with a link to your sign-in page",
+      "language": "tsx"
+    }
+  ],
+  "callsApi": {
+    "variables": [
+      "PONTIVE_API_IDENTIFIER",
+      "API_URL"
+    ],
+    "steps": [
+      {
+        "path": "src/start.ts",
+        "action": "create",
+        "title": "Add Pontive's request middleware, with your own sign-in pages, signing in for your API too",
+        "language": "typescript"
+      },
+      {
+        "path": "src/routes/__root.tsx",
+        "action": "edit",
+        "title": "Load who is signed in for every route, and add the provider",
+        "language": "tsx",
+        "edits": [
+          {
+            "find": "import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'\n",
+            "replace": "import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'\nimport { PontiveProvider, getPontive } from '@pontive/tanstack-start'\n"
+          },
+          {
+            "find": "export const Route = createRootRoute({\n",
+            "replace": "export const Route = createRootRoute({\n  // Who is signed in, in every route's context, on the server and in the browser.\n  beforeLoad: async () => ({ pontive: await getPontive() }),\n"
+          },
+          {
+            "find": "  shellComponent: RootDocument,\n})\n",
+            "replace": "  shellComponent: RootDocument,\n  component: RootComponent,\n})\n\nfunction RootComponent() {\n  const { pontive } = Route.useRouteContext()\n\n  return (\n    <PontiveProvider {...pontive}>\n      <Outlet />\n    </PontiveProvider>\n  )\n}\n"
+          }
+        ]
+      },
+      {
+        "path": "src/routes/index.tsx",
+        "action": "replace",
+        "title": "Call your API as the signed-in user, from a server function",
+        "language": "tsx"
+      }
+    ]
+  },
+  "run": {
+    "commands": [
+      "npm run dev"
+    ],
+    "url": "http://localhost:3000"
+  },
+  "check": {
+    "callsApi": {
+      "page": "/"
+    },
+    "scaffold": [
+      "npx --yes @tanstack/cli@latest create my-app --framework React --blank --package-manager npm --no-git --no-intent --no-toolchain --no-install --non-interactive",
+      "cd my-app",
+      "npm install --no-audit --no-fund"
+    ],
+    "verify": [
+      "npm run build",
+      "npx tsc --noEmit"
+    ],
+    "start": "npx vite preview --port $PORT --host 127.0.0.1",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com",
+    "signInPage": "/login",
+    "widget": "pont-signin"
+  }
+}
