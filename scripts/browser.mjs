@@ -62,6 +62,13 @@ export async function signIn(page, user, done, name) {
   await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   try {
+    // The instance may offer to set up a passkey once the password is accepted: skip it.
+    const skip = page.getByRole("button", { name: "Skip for now", exact: true });
+    // Whichever comes first; the other's timeout is caught, the last wait below says what failed.
+    await Promise.race([
+      page.waitForURL(done, { timeout: 30_000 }).catch(() => {}),
+      skip.waitFor({ timeout: 30_000 }).then(() => skip.click(), () => {}),
+    ]);
     await page.waitForURL(done, { timeout: 30_000 });
     await page.waitForLoadState("load");
   } catch (err) {
