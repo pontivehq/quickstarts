@@ -1,0 +1,83 @@
+{
+  "id": "express-embedded",
+  "name": "Express",
+  "job": "sign-in",
+  "framework": "express",
+  "signIn": "embedded",
+  "group": "server-rendered",
+  "language": "javascript",
+  "app": {
+    "type": "web",
+    "port": 3000,
+    "redirectPaths": [
+      "/api/auth/callback"
+    ],
+    "postLogoutPaths": [
+      "/"
+    ]
+  },
+  "scaffold": {
+    "commands": [
+      "mkdir my-app",
+      "cd my-app",
+      "npm init -y",
+      "npm pkg set type=module"
+    ],
+    "dir": "my-app"
+  },
+  "install": [
+    "npm install express @pontive/server"
+  ],
+  "env": {
+    "file": ".env.local",
+    "variables": [
+      "PONTIVE_ISSUER",
+      "PONTIVE_CLIENT_ID",
+      "PONTIVE_CLIENT_SECRET",
+      "PONTIVE_SESSION_SECRET"
+    ],
+    "note": "Node loads it with --env-file."
+  },
+  "steps": [
+    {
+      "path": "server.js",
+      "action": "create",
+      "title": "Sign people in on your own pages, and show who is signed in",
+      "language": "javascript"
+    }
+  ],
+  "run": {
+    "commands": [
+      "node --env-file=.env.local --watch server.js"
+    ],
+    "url": "http://localhost:3000"
+  },
+  "callsApi": {
+    "variables": [
+      "PONTIVE_API_IDENTIFIER",
+      "API_URL"
+    ],
+    "steps": [
+      {
+        "path": "server.js",
+        "action": "create",
+        "title": "Sign in on your own pages for your API too, and call it as the signed-in user",
+        "language": "javascript"
+      }
+    ]
+  },
+  "check": {
+    "callsApi": {
+      "page": "/account"
+    },
+    "verify": [
+      "node --check server.js"
+    ],
+    "start": "node --env-file=.env.local server.js",
+    "signedOut": "Sign in",
+    "signedIn": "Signed in as dev@example.com",
+    "protected": "/account",
+    "signInPage": "/login",
+    "widget": "pont-signin"
+  }
+}

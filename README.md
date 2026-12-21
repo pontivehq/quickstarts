@@ -9,23 +9,34 @@ Every guide is checked on every change and every day: the framework's own scaffo
 | Guide | Framework | What it does |
 | --- | --- | --- |
 | `nextjs` | Next.js | Signs people in, on the server |
+| `nextjs-embedded` | Next.js | Signs people in on your own pages, on the server |
 | `react` | React on Vite | Signs people in, in the browser |
+| `react-hosted` | React on Vite | Signs people in on your Pontive sign-in page, in the browser |
 | `vue` | Vue on Vite | Signs people in, in the browser |
+| `vue-hosted` | Vue on Vite | Signs people in on your Pontive sign-in page, in the browser |
 | `nuxt` | Nuxt | Signs people in, on the server |
+| `nuxt-embedded` | Nuxt | Signs people in on your own pages, on the server |
 | `tanstack-start` | TanStack Start | Signs people in, on the server |
+| `tanstack-start-embedded` | TanStack Start | Signs people in on your own pages, on the server |
 | `react-router` | React Router (framework mode) | Signs people in, on the server |
+| `react-router-embedded` | React Router (framework mode) | Signs people in on your own pages, on the server |
 | `ios` | iOS, SwiftUI | Signs people in, in the system browser |
 | `android` | Android, Jetpack Compose | Signs people in, in the browser |
 | `flutter` | Flutter, iOS and Android | Signs people in, in the system browser |
 | `express` | Express | Signs people in, on the server |
+| `express-embedded` | Express | Signs people in on your own pages, on the server |
 | `express-api` | Express | Accepts your app's access tokens |
 | `fastapi` | FastAPI | Signs people in, on the server |
+| `fastapi-embedded` | FastAPI | Signs people in on your own pages, on the server |
 | `fastapi-api` | FastAPI | Accepts your app's access tokens |
 | `flask` | Flask | Signs people in, on the server |
+| `flask-embedded` | Flask | Signs people in on your own pages, on the server |
 | `flask-api` | Flask | Accepts your app's access tokens |
 | `django` | Django | Signs people in, on the server |
+| `django-embedded` | Django | Signs people in on your own pages, on the server |
 | `django-api` | Django | Accepts your app's access tokens |
 | `go` | Go, net/http | Signs people in, on the server |
+| `go-embedded` | Go, net/http | Signs people in on your own pages, on the server |
 | `go-api` | Go, net/http | Accepts your app's access tokens |
 
 ## Using the package
@@ -46,6 +57,8 @@ for (const step of nextjs.steps) {
   // edit: step.edits change the scaffold's file; applyEdits applies them.
 }
 ```
+
+A framework may sign in two ways, for the same app (pontive-spec 61 §7.3): on the instance's hosted page (`signIn: "hosted"`, Pontive Hosted Sign-in) or with the widgets on the app's own `/login` and `/signup` (`"embedded"`, PontKit Embedded Widgets). Its own guide, whose id is the framework's, signs in one way; a second guide, `{framework}-{way}`, the other, for an app of the same type with the same paths. `signInWays("nextjs")` gives `["hosted", "embedded"]`, and `signInGuide("nextjs", "embedded")` the second guide (`guide.framework` names the framework).
 
 When the app calls an API of the developer's, the quick start's second question, a sign-in guide reads differently: sign-in asks for a token addressed to the API, and a page calls it. `guide(id, { callsApi: true })` gives it that way (or `withCallsApi(guide)`), with `PONTIVE_API_IDENTIFIER` and `API_URL` added to its env file. Show it beside the API's own guide (`express-api`, `fastapi-api` and the rest).
 

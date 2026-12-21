@@ -33,8 +33,8 @@ WIDGET_PAGE = """{% if error %}<p>Sign-in failed: {{ error }}</p>{% endif %}
   {% if widget == "signup" %}<pont-signup></pont-signup>{% else %}<pont-signin></pont-signin>{% endif %}
 </pont-provider>
 <script type="module">
-  import { loadWebComponents } from "https://cdn.jsdelivr.net/npm/@pontive/pontkit-loader@1.33.37/+esm";
-  import { Auth } from "https://cdn.jsdelivr.net/npm/@pontive/oidc-client@1.17.5/+esm";
+  import { loadWebComponents } from "https://cdn.jsdelivr.net/npm/@pontive/pontkit-loader@1.33.39/+esm";
+  import { Auth } from "https://cdn.jsdelivr.net/npm/@pontive/oidc-client@1.17.6/+esm";
 
   const props = {{ props | tojson }};
   await loadWebComponents({ domain: props.domain });

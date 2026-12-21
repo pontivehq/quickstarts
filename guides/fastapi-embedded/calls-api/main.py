@@ -29,8 +29,8 @@ app.add_middleware(PontiveMiddleware, auth=auth)
 # Loads the widgets and the browser SDK, which holds no session here: it only
 # runs the flow, which ends in a code for /api/auth/callback.
 WIDGET_SCRIPT = """<script type="module">
-  import { loadWebComponents } from "https://cdn.jsdelivr.net/npm/@pontive/pontkit-loader@1.33.37/+esm";
-  import { Auth } from "https://cdn.jsdelivr.net/npm/@pontive/oidc-client@1.17.5/+esm";
+  import { loadWebComponents } from "https://cdn.jsdelivr.net/npm/@pontive/pontkit-loader@1.33.39/+esm";
+  import { Auth } from "https://cdn.jsdelivr.net/npm/@pontive/oidc-client@1.17.6/+esm";
 
   const props = JSON.parse(document.getElementById("pontive-props").textContent);
   await loadWebComponents({ domain: props.domain });
