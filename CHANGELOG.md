@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.0.11](https://github.com/pontivehq/quickstarts/compare/v0.0.10...v0.0.11) (2026-12-21)
+
+
+### Features
+
+* a framework's second way to sign in, hosted or embedded, first Next.js embedded and React hosted ([140799a](https://github.com/pontivehq/quickstarts/commit/140799adea4e106530350775b0afb56c36eda137))
+* Express and Go embedded, and every guide's way in the README ([4152c54](https://github.com/pontivehq/quickstarts/commit/4152c546c37e78027b5b2713663814e651c5e1c8))
+* FastAPI, Flask and Django embedded ([fd1a38d](https://github.com/pontivehq/quickstarts/commit/fd1a38da72bc03635c0082ecc312eb2bdb97700b))
+* Nuxt, TanStack Start and React Router embedded ([e1ec2d9](https://github.com/pontivehq/quickstarts/commit/e1ec2d9089428dd59e9607b88c5fd5448d79b0cd))
+* Vue hosted, and the real check skips the passkey offer ([d9d685e](https://github.com/pontivehq/quickstarts/commit/d9d685e95ba11f8aaa7809360620ae9057d0cf4a))
+
 ## [0.0.10](https://github.com/pontivehq/quickstarts/compare/v0.0.9...v0.0.10) (2026-12-20)
 
 
